@@ -129,7 +129,8 @@ class PostgresLocal {
     await this.elegirPuerto();
     const { code, salida } = await ejecutar(this.bin('pg_ctl'), [
       'start', '-D', this.datos, '-w', '-t', '120', '-l', path.join(this.dir, 'postgres.log'),
-      '-o', `-p ${this.config.puerto}`,
+      // wal_keep_size: conserva el WAL que necesitan los respaldos en caliente aunque haya checkpoints.
+      '-o', `-p ${this.config.puerto} -c wal_keep_size=256MB`,
     ], { log: this.log });
     if (code !== 0) throw new Error(`No se pudo iniciar PostgreSQL (${code}): ${salida.slice(-500)}`);
   }
@@ -154,4 +155,134 @@ async function prepararBaseLocal(postgres, { serverDir, log }) {
   if (code !== 0) throw new Error(`No se pudo preparar la base local: ${salida.slice(-800)}`);
 }
 
-module.exports = { leerModo, PostgresLocal, prepararBaseLocal, ARCHIVO_INSTALADOR };
+// --- Respaldos de la caja local ---
+// Cada respaldo es una carpeta "respaldo-AAAAMMDD-HHMMSS" con pgdata + config.json (la clave de la base).
+// Se guardan en Documentos\Respaldos POS y en toda USB/disco que tenga en la raiz una carpeta RESPALDO-POS.
+const CARPETA_USB = 'RESPALDO-POS';
+const PREFIJO = 'respaldo-';
+const CONSERVAR = 6;
+// Contenido que PostgreSQL pide omitir en un respaldo en caliente (las carpetas quedan vacias).
+const OMITIR = new Set(['postmaster.pid', 'postmaster.opts', 'pg_internal.init']);
+const VACIAR = new Set(['pg_wal', 'pg_replslot', 'pg_dynshmem', 'pg_notify', 'pg_serial', 'pg_snapshots', 'pg_stat_tmp', 'pg_subtrans']);
+
+function destinosRespaldo(documentos) {
+  const destinos = [path.join(documentos, 'Respaldos POS')];
+  for (const letra of 'DEFGHIJKLMNOPQRSTUVWXYZ') {
+    const usb = `${letra}:\\${CARPETA_USB}`;
+    try {
+      if (fs.statSync(usb).isDirectory()) destinos.push(usb);
+    } catch {}
+  }
+  return destinos;
+}
+
+function marcaTiempo(fecha = new Date()) {
+  const d = (n) => String(n).padStart(2, '0');
+  return `${fecha.getFullYear()}${d(fecha.getMonth() + 1)}${d(fecha.getDate())}-${d(fecha.getHours())}${d(fecha.getMinutes())}${d(fecha.getSeconds())}`;
+}
+
+function listarRespaldos(carpeta) {
+  try {
+    return fs.readdirSync(carpeta)
+      .filter((n) => n.startsWith(PREFIJO) && fs.existsSync(path.join(carpeta, n, 'pgdata', 'PG_VERSION')))
+      .sort()
+      .map((n) => path.join(carpeta, n));
+  } catch {
+    return [];
+  }
+}
+
+function copiarDatos(origen, destino, raiz = true) {
+  fs.mkdirSync(destino, { recursive: true });
+  for (const entrada of fs.readdirSync(origen, { withFileTypes: true })) {
+    if (OMITIR.has(entrada.name)) continue;
+    const de = path.join(origen, entrada.name);
+    const a = path.join(destino, entrada.name);
+    if (entrada.isDirectory()) {
+      if (raiz && VACIAR.has(entrada.name)) fs.mkdirSync(a, { recursive: true });
+      else copiarDatos(de, a, false);
+    } else {
+      try {
+        fs.copyFileSync(de, a);
+      } catch (error) {
+        // Archivos que PostgreSQL borra mientras se copia: el WAL los reconstruye al restaurar.
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+  }
+}
+
+// Respaldo en caliente (pg_backup_start/stop): la caja sigue vendiendo mientras se copia.
+async function respaldar(postgres, { pg, documentos, log = () => {} }) {
+  const destinos = destinosRespaldo(documentos);
+  const nombre = `${PREFIJO}${marcaTiempo()}`;
+  const principal = path.join(destinos[0], nombre);
+  const parcial = `${principal}.parcial`;
+  fs.rmSync(parcial, { recursive: true, force: true });
+  const cliente = new pg.Client({ connectionString: postgres.url });
+  await cliente.connect();
+  try {
+    await cliente.query("SELECT pg_backup_start('pos', true)");
+    let etiqueta;
+    try {
+      copiarDatos(postgres.datos, path.join(parcial, 'pgdata'));
+    } finally {
+      const { rows } = await cliente.query('SELECT labelfile, spcmapfile FROM pg_backup_stop(false)');
+      etiqueta = rows[0];
+    }
+    fs.cpSync(path.join(postgres.datos, 'pg_wal'), path.join(parcial, 'pgdata', 'pg_wal'), { recursive: true });
+    fs.writeFileSync(path.join(parcial, 'pgdata', 'backup_label'), etiqueta.labelfile);
+    if (etiqueta.spcmapfile) fs.writeFileSync(path.join(parcial, 'pgdata', 'tablespace_map'), etiqueta.spcmapfile);
+    fs.copyFileSync(path.join(postgres.dir, 'config.json'), path.join(parcial, 'config.json'));
+    fs.renameSync(parcial, principal);
+  } catch (error) {
+    fs.rmSync(parcial, { recursive: true, force: true });
+    throw error;
+  } finally {
+    await cliente.end().catch(() => {});
+  }
+
+  const guardados = [principal];
+  for (const destino of destinos.slice(1)) {
+    try {
+      fs.cpSync(principal, `${path.join(destino, nombre)}.parcial`, { recursive: true });
+      fs.renameSync(`${path.join(destino, nombre)}.parcial`, path.join(destino, nombre));
+      guardados.push(path.join(destino, nombre));
+    } catch (error) {
+      log(`No se pudo copiar el respaldo a ${destino}: ${error.message}`);
+    }
+  }
+  for (const destino of destinos) {
+    const viejos = listarRespaldos(destino);
+    for (const viejo of viejos.slice(0, Math.max(0, viejos.length - CONSERVAR))) {
+      fs.rmSync(viejo, { recursive: true, force: true });
+    }
+  }
+  log(`Respaldo guardado: ${guardados.join(' | ')}`);
+  return guardados;
+}
+
+// El respaldo mas reciente de todos los destinos (Documentos o USB).
+function ultimoRespaldo(documentos) {
+  const todos = destinosRespaldo(documentos).flatMap(listarRespaldos);
+  return todos.sort((a, b) => path.basename(a).localeCompare(path.basename(b))).pop() || null;
+}
+
+function fechaDeRespaldo(respaldo) {
+  const m = path.basename(respaldo).match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : path.basename(respaldo);
+}
+
+// Deja la carpeta local igual al respaldo (la base arranca recuperandose desde el backup_label).
+function restaurarRespaldo(respaldo, dir) {
+  const datos = path.join(dir, 'pgdata');
+  fs.mkdirSync(dir, { recursive: true });
+  if (fs.existsSync(datos)) fs.renameSync(datos, path.join(dir, `pgdata-anterior-${marcaTiempo()}`));
+  fs.cpSync(path.join(respaldo, 'pgdata'), datos, { recursive: true });
+  fs.copyFileSync(path.join(respaldo, 'config.json'), path.join(dir, 'config.json'));
+}
+
+module.exports = {
+  leerModo, PostgresLocal, prepararBaseLocal, ARCHIVO_INSTALADOR,
+  respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, CARPETA_USB,
+};

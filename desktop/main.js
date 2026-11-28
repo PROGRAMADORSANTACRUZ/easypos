@@ -12,7 +12,7 @@ const { crearServidorEstatico } = require('./static-server.js');
 const { iniciarActualizaciones } = require('./updater.js');
 const fs = require('node:fs');
 const { Bascula, PERFILES } = require('./bascula.js');
-const { leerModo, PostgresLocal, prepararBaseLocal } = require('./modoLocal.js');
+const { leerModo, PostgresLocal, prepararBaseLocal, respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo } = require('./modoLocal.js');
 
 const API_PORT = process.env.PORT || 4010;
 const API_LOCAL = `http://127.0.0.1:${API_PORT}`;
@@ -199,11 +199,50 @@ async function iniciarModoLocal() {
   fs.mkdirSync(dir, { recursive: true });
   archivoRegistroLocal = path.join(dir, 'pos-local.log');
   registroLocal('Iniciando caja local');
+  ofrecerRestauracion(dir);
   postgresLocal = new PostgresLocal({ dir, binDir: postgresBinDir, log: registroLocal });
   await postgresLocal.iniciar();
   await prepararBaseLocal(postgresLocal, { serverDir, log: registroLocal });
   API_ORIGIN = API_LOCAL;
   startServer({ DATABASE_URL: postgresLocal.url, JWT_SECRET: postgresLocal.config.jwtSecret, ELECTRON_RUN_AS_NODE: '1' });
+  programarRespaldos();
+}
+
+// Equipo nuevo (o caja reemplazada): si encuentra un respaldo en Documentos o en una USB con
+// la carpeta RESPALDO-POS, ofrece continuar con esos datos en vez de arrancar con la base vacia.
+function ofrecerRestauracion(dir) {
+  if (fs.existsSync(path.join(dir, 'pgdata', 'PG_VERSION'))) return;
+  const respaldo = ultimoRespaldo(app.getPath('documents'));
+  if (!respaldo) return;
+  const respuesta = dialog.showMessageBoxSync({
+    type: 'question',
+    title: 'POS - Caja local',
+    message: 'Se encontro un respaldo de una caja local',
+    detail: `Respaldo del ${fechaDeRespaldo(respaldo)}\n${respaldo}\n\n¿Quieres continuar con esos datos (ventas, productos, usuarios) en este equipo?`,
+    buttons: ['Si, restaurar el respaldo', 'No, empezar con una base vacia'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (respuesta !== 0) return;
+  restaurarRespaldo(respaldo, dir);
+  registroLocal(`Respaldo restaurado desde ${respaldo}`);
+}
+
+const MINUTOS_ENTRE_RESPALDOS = 5;
+let respaldando = null;
+function respaldarAhora() {
+  if (!postgresLocal || respaldando) return respaldando || Promise.resolve();
+  const pg = require(path.join(serverDir, 'node_modules', 'pg'));
+  respaldando = respaldar(postgresLocal, { pg, documentos: app.getPath('documents'), log: registroLocal })
+    .catch((err) => registroLocal(`Respaldo fallido: ${err.message}`))
+    .finally(() => { respaldando = null; });
+  return respaldando;
+}
+
+function programarRespaldos() {
+  setTimeout(respaldarAhora, 60 * 1000);
+  setInterval(respaldarAhora, MINUTOS_ENTRE_RESPALDOS * 60 * 1000);
 }
 
 function waitForServer(url, { retries = 60, delay = 500 } = {}) {
@@ -322,8 +361,12 @@ app.on('before-quit', (event) => {
   if (!postgresLocal || cerrandoLocal) return;
   event.preventDefault();
   cerrandoLocal = true;
-  if (serverProcess && !serverProcess.killed) serverProcess.kill();
-  postgresLocal.detener()
+  // Ultimo respaldo antes de apagar (con tope de tiempo para no trabar el cierre).
+  Promise.race([respaldarAhora(), new Promise((r) => setTimeout(r, 30000))])
+    .then(() => {
+      if (serverProcess && !serverProcess.killed) serverProcess.kill();
+      return postgresLocal.detener();
+    })
     .catch((err) => registroLocal(err.message))
     .finally(() => app.quit());
 });
