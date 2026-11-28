@@ -4,6 +4,7 @@ import { auditar } from '../auditoria.js';
 import { prepararComandas } from '../impresionCocina.js';
 import { sincronizarItemsSiesa } from '../siesaProductos.js';
 import { costoReceta, recalcularCostosPlatos } from '../costeoPlatos.js';
+import { importarProductos } from '../importarProductos.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -44,6 +45,17 @@ router.post('/siesa/importar', wrap(async (req, res) => {
   }
   const resultado = await sincronizarItemsSiesa(prisma, items);
   res.json({ consultados: items.length, ...resultado });
+}));
+
+// Carga masiva desde la plantilla de Excel: { filas: [{ fila, referencia, producto, unidad, precio }] }
+router.post('/importar', wrap(async (req, res) => {
+  const resultado = await importarProductos(prisma, req.body?.filas);
+  if (resultado.error) return res.status(400).json({ error: resultado.error });
+  await auditar({
+    req, accion: 'IMPORTAR', entidad: 'producto', entidadId: null,
+    detalle: `Excel: ${resultado.creados} creados, ${resultado.actualizados} actualizados, ${resultado.errores.length} con error`,
+  });
+  res.json(resultado);
 }));
 
 // Categorias

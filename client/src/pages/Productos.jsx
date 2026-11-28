@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, money } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../App.jsx';
 import { PageHeader, Modal, Button, EmptyState } from '../components/ui/index.jsx';
+import { descargarPlantillaProductos, exportarProductosExcel, leerPlantillaProductos } from '../productosExcel.js';
 
 export default function Productos() {
   const [productos, setProductos] = useState([]);
@@ -25,7 +26,27 @@ export default function Productos() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [modalSiesaAbierto, setModalSiesaAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const [resultadoImportacion, setResultadoImportacion] = useState(null);
+  const archivoImportar = useRef(null);
   const notify = useToast();
+
+  const importarExcel = async (e) => {
+    const archivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!archivo) return;
+    try {
+      setImportando(true);
+      const filas = await leerPlantillaProductos(archivo);
+      const resultado = await api.post('/productos/importar', { filas });
+      setResultadoImportacion(resultado);
+      cargar();
+    } catch (err) {
+      notify(err.message, 'err');
+    } finally {
+      setImportando(false);
+    }
+  };
 
   const cargar = async () => {
     try {
@@ -138,6 +159,17 @@ export default function Productos() {
         subtitle="Catálogo de productos vendibles. Para armar la receta (insumos) de un kit, ve al módulo Kits."
         actions={(
           <>
+            <Button variant="secondary" onClick={() => descargarPlantillaProductos().catch((err) => notify(err.message, 'err'))}>Plantilla Excel</Button>
+            <Button variant="secondary" loading={importando} disabled={importando} onClick={() => archivoImportar.current?.click()}>Importar Excel</Button>
+            <Button
+              variant="secondary"
+              onClick={() => (activos.length
+                ? exportarProductosExcel(activos).catch((err) => notify(err.message, 'err'))
+                : notify('No hay productos para exportar', 'err'))}
+            >
+              Exportar Excel
+            </Button>
+            <input ref={archivoImportar} type="file" accept=".xlsx" hidden onChange={importarExcel} />
             <Button variant="secondary" onClick={() => setModalSiesaAbierto(true)}>Sincronizar Siesa</Button>
             <Button variant="primary" icon="add" onClick={abrirNuevo} title="Nuevo producto" />
           </>
@@ -202,6 +234,33 @@ export default function Productos() {
           </div>
         )}
       </div>
+
+      {resultadoImportacion && (
+        <Modal
+          title="Resultado de la importación"
+          onClose={() => setResultadoImportacion(null)}
+          footer={<Button variant="primary" onClick={() => setResultadoImportacion(null)}>Listo</Button>}
+        >
+          <p>
+            <strong>{resultadoImportacion.creados}</strong> productos creados ·{' '}
+            <strong>{resultadoImportacion.actualizados}</strong> actualizados ·{' '}
+            <strong>{resultadoImportacion.errores.length}</strong> con error
+          </p>
+          {resultadoImportacion.errores.length > 0 && (
+            <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+              <table className="table">
+                <thead><tr><th style={{ width: 60 }}>Fila</th><th style={{ width: 100 }}>Referencia</th><th>Error</th></tr></thead>
+                <tbody>
+                  {resultadoImportacion.errores.map((error) => (
+                    <tr key={error.fila}><td>{error.fila}</td><td>{error.referencia}</td><td>{error.error}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mini">Corrige esas filas en el Excel y vuelve a importarlo: los que ya entraron solo se actualizan.</p>
+            </div>
+          )}
+        </Modal>
+      )}
 
       {modalSiesaAbierto && (
         <Modal
