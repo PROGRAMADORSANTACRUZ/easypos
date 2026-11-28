@@ -2142,7 +2142,7 @@ export default function Facturas({ electronica = true }) {
               </div>
 
               {/* Cuenta */}
-              <div>
+              <div className="directa-cuenta">
                 <div className="field">
                   <label>Cliente</label>
                   <ClientePicker clientes={clientes} value={cliente} onChange={(id) => { setCliente(id); setSucursalDirecta(''); }} onCreated={cargar} />
@@ -2156,7 +2156,7 @@ export default function Facturas({ electronica = true }) {
                 {carrito.length === 0 ? (
                   <p className="empty">Agrega productos del menú.</p>
                 ) : (
-                  <div style={{ maxHeight: 168, overflowY: 'auto' }}>
+                  <div style={{ maxHeight: 220, overflowY: 'auto' }}>
                   <table>
                     <tbody>
                       {carrito.map((c) => (

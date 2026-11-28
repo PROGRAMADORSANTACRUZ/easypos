@@ -1059,6 +1059,26 @@ tbody tr:last-child td { border-bottom: none; }
 .pago-cargado input { width: 100%; min-width: 0; text-align: right; }
 .pago-cargado .btn { width: 34px; height: 34px; padding: 0; }
 .factura-directa-modal, .factura-directa-modal > .grid > div { min-width: 0; }
+/* Factura directa: siempre en dos columnas (menú | cuenta y cobro), cada una con su propio scroll
+   para no tener que bajar toda la ventana para facturar. Solo en pantallas angostas pasa a una columna. */
+.factura-directa-modal { max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
+.factura-directa-modal > .grid.grid-2 {
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+}
+.factura-directa-modal .directa-menu,
+.factura-directa-modal .directa-cuenta {
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.factura-directa-modal .directa-cuenta { border-left: 1px solid var(--border); padding-left: 16px; }
+@media (max-width: 700px) {
+  .factura-directa-modal > .grid.grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .factura-directa-modal .directa-cuenta { border-left: 0; padding-left: 0; }
+}
 .factura-directa-modal .qty-num { width: 54px; min-width: 0; }
 .factura-directa-modal > .row { gap: 8px; }
 .factura-directa-modal > .row h3 { min-width: 0; flex: 1; }
