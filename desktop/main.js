@@ -12,10 +12,9 @@ const { crearServidorEstatico } = require('./static-server.js');
 const { iniciarActualizaciones } = require('./updater.js');
 const fs = require('node:fs');
 const { Bascula, PERFILES } = require('./bascula.js');
-const { leerModo, PostgresLocal, prepararBaseLocal, respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo } = require('./modoLocal.js');
+const { leerModo, PostgresLocal, prepararBaseLocal, respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, primerPuertoLibre } = require('./modoLocal.js');
 
 const API_PORT = process.env.PORT || 4010;
-const API_LOCAL = `http://127.0.0.1:${API_PORT}`;
 let API_ORIGIN = app.isPackaged
   ? (process.env.POS_API_URL || 'https://pos.grupo-santacruz.com').replace(/\/+$/, '')
   : `http://localhost:${API_PORT}`;
@@ -61,6 +60,36 @@ async function autorizarAperturaCajon({ usuario, password }) {
   return body?.ticket;
 }
 
+// Imprime una tirilla (HTML ya armado por el POS) directo en la impresora elegida del equipo, sin dialogo.
+async function imprimirHtmlEnImpresora(html, impresora) {
+  const nombre = String(impresora || '').trim();
+  if (typeof html !== 'string' || !html) throw new Error('No hay nada para imprimir.');
+  if (html.length > 5_000_000) throw new Error('La tirilla es demasiado grande para imprimir.');
+  const printers = await mainWindow.webContents.getPrintersAsync();
+  if (!printers.some((printer) => printer.name === nombre)) {
+    throw new Error(`La impresora "${nombre}" no está conectada a este equipo.`);
+  }
+  const archivo = path.join(app.getPath('temp'), `pos-tirilla-${process.pid}-${Date.now()}.html`);
+  fs.writeFileSync(archivo, html);
+  const ventana = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await ventana.loadFile(archivo);
+    await new Promise((resolve, reject) => {
+      ventana.webContents.print({
+        silent: true,
+        deviceName: nombre,
+        printBackground: true,
+        preferCSSPageSize: true,
+        margins: { marginType: 'none' },
+      }, (ok, motivo) => (ok ? resolve() : reject(new Error(`No se pudo imprimir en "${nombre}": ${motivo || 'error desconocido'}`))));
+    });
+    return { ok: true };
+  } finally {
+    ventana.destroy();
+    fs.rm(archivo, { force: true }, () => {});
+  }
+}
+
 function registrarCanalesCajon() {
   ipcMain.handle('pos:app-version', (event) => {
     exigirVentanaPrincipal(event);
@@ -74,6 +103,10 @@ function registrarCanalesCajon() {
     exigirVentanaPrincipal(event);
     const printers = await mainWindow.webContents.getPrintersAsync();
     return printers.map(({ name, displayName }) => ({ name, displayName: displayName || name }));
+  });
+  ipcMain.handle('pos:imprimir-html', async (event, { html, impresora } = {}) => {
+    exigirVentanaPrincipal(event);
+    return imprimirHtmlEnImpresora(html, impresora);
   });
 
   ipcMain.handle('pos:cash-drawer:open', async (event, request = {}) => {
@@ -203,8 +236,12 @@ async function iniciarModoLocal() {
   postgresLocal = new PostgresLocal({ dir, binDir: postgresBinDir, log: registroLocal });
   await postgresLocal.iniciar();
   await prepararBaseLocal(postgresLocal, { serverDir, log: registroLocal });
-  API_ORIGIN = API_LOCAL;
-  startServer({ DATABASE_URL: postgresLocal.url, JWT_SECRET: postgresLocal.config.jwtSecret, ELECTRON_RUN_AS_NODE: '1' });
+  // Un backend de una version anterior puede seguir ocupando el puerto: se usa uno libre para no hablarle a ese.
+  const puertoApi = await primerPuertoLibre([Number(API_PORT), 4012, 4013, 4014, 4015, 4016, 4017, 4018, 4019, 4020]);
+  API_ORIGIN = `http://127.0.0.1:${puertoApi}`;
+  startServer({
+    DATABASE_URL: postgresLocal.url, JWT_SECRET: postgresLocal.config.jwtSecret, ELECTRON_RUN_AS_NODE: '1', PORT: String(puertoApi),
+  });
   programarRespaldos();
 }
 
@@ -304,6 +341,16 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // Un solo POS abierto: un segundo reiniciaria la base local y el servidor que usa el primero.
+  if (app.requestSingleInstanceLock?.() === false) {
+    app.exit(0);
+    return;
+  }
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
   Menu.setApplicationMenu(null);
   app.setAppUserModelId('com.gruposantacruz.pos');
   registrarCanalesCajon();

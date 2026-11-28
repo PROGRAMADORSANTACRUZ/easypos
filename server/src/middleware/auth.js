@@ -19,8 +19,10 @@ export function permisosEfectivos(permisosRol) {
   return [...new Set(permisosRol)];
 }
 
+// Quien toma pedidos o factura necesita leer el catalogo de productos (solo el listado) aunque no administre productos.
+const PERMISOS_CATALOGO = ['pedidos.ver', 'domicilios.ver', 'facturas.ver', 'factura_venta.ver'];
 export function puedeLeerCatalogoParaPedidos(metodo, ruta, permisos) {
-  return ['GET', 'HEAD'].includes(metodo) && ruta === '/' && (permisos.includes('pedidos.ver') || permisos.includes('domicilios.ver'));
+  return ['GET', 'HEAD'].includes(metodo) && ruta === '/' && PERMISOS_CATALOGO.some((permiso) => permisos.includes(permiso));
 }
 
 const SECRET = process.env.JWT_SECRET;

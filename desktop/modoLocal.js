@@ -69,6 +69,11 @@ function puertoLibre(puerto) {
   });
 }
 
+async function primerPuertoLibre(candidatos) {
+  for (const puerto of candidatos) if (await puertoLibre(puerto)) return puerto;
+  throw new Error('No hay un puerto libre para el servidor del POS en este equipo.');
+}
+
 class PostgresLocal {
   constructor({ dir, binDir, log = console.log }) {
     this.dir = dir;
@@ -125,7 +130,9 @@ class PostgresLocal {
 
   async iniciar() {
     await this.inicializar();
-    if (await this.corriendo()) return;
+    // Un PostgreSQL que ya corre puede venir de una version anterior cuya carpeta el instalador movio o borro:
+    // sigue vivo pero no acepta conexiones nuevas. Como esta app es su unico dueño, se reinicia con los binarios actuales.
+    if (await this.corriendo()) await this.detener();
     await this.elegirPuerto();
     const { code, salida } = await ejecutar(this.bin('pg_ctl'), [
       'start', '-D', this.datos, '-w', '-t', '120', '-l', path.join(this.dir, 'postgres.log'),
@@ -284,5 +291,5 @@ function restaurarRespaldo(respaldo, dir) {
 
 module.exports = {
   leerModo, PostgresLocal, prepararBaseLocal, ARCHIVO_INSTALADOR,
-  respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, CARPETA_USB,
+  respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, CARPETA_USB, primerPuertoLibre,
 };

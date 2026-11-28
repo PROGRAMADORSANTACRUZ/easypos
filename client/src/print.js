@@ -59,7 +59,43 @@ export function estiloPagina(formato) {
 // del usuario "reciente" — si se abre después de un await, Chrome/Edge lo bloquean en silencio.
 export function abrirVentanaVacia(ancho = 380, alto = 640) {
   if (esApk()) return crearVentanaApk();
+  const impresora = impresoraEquipo();
+  if (impresora) return crearVentanaEscritorio(impresora);
   return window.open('', '_blank', `width=${ancho},height=${alto}`);
+}
+
+// --- Impresora USB del equipo (app de escritorio) ---
+// Cada computador guarda la suya; con una elegida, las tirillas salen directo sin el dialogo de Windows.
+const CLAVE_IMPRESORA_EQUIPO = 'pos.impresoraEquipo';
+export const puedeElegirImpresoraEquipo = () => typeof window !== 'undefined' && Boolean(window.posDesktop?.impresion);
+export function impresoraEquipo() {
+  if (!puedeElegirImpresoraEquipo()) return '';
+  try { return localStorage.getItem(CLAVE_IMPRESORA_EQUIPO) || ''; } catch { return ''; }
+}
+export function guardarImpresoraEquipo(nombre) {
+  try {
+    if (nombre) localStorage.setItem(CLAVE_IMPRESORA_EQUIPO, nombre);
+    else localStorage.removeItem(CLAVE_IMPRESORA_EQUIPO);
+  } catch { /* sin almacenamiento: queda el dialogo de impresion */ }
+}
+export const listarImpresorasEquipo = () => (puedeElegirImpresoraEquipo() ? window.posDesktop.impresion.listar() : Promise.resolve([]));
+
+function crearVentanaEscritorio(impresora) {
+  let html = '';
+  return {
+    esEscritorio: true,
+    document: { write: (texto) => { html += texto; }, close() {}, images: [] },
+    focus() {},
+    close() {},
+    print() {},
+    addEventListener() {},
+    imprimir: () => window.posDesktop.impresion.imprimirHtml(html, impresora).catch((error) => {
+      // Si la impresora no responde, se abre el dialogo de Windows para no perder la tirilla.
+      window.alert(`${error.message}\n\nSe abrirá el diálogo de impresión para elegir otra impresora.`);
+      const ventana = window.open('', '_blank', 'width=380,height=640');
+      if (ventana) imprimirEnVentana(ventana, html);
+    }),
+  };
 }
 
 // En la APK no hay ventanas emergentes: este objeto imita la parte de `window` que usan las
@@ -86,6 +122,15 @@ export function escribirEImprimir(win, html, opciones = {}) {
     win.mostrar(opciones);
     return;
   }
+  if (win.esEscritorio) {
+    win.document.write(html);
+    win.imprimir();
+    return;
+  }
+  imprimirEnVentana(win, html);
+}
+
+function imprimirEnVentana(win, html) {
   win.document.write(html);
   win.document.close();
   win.focus();

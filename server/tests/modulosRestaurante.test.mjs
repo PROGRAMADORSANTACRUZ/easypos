@@ -24,6 +24,10 @@ test('los permisos efectivos provienen de roles e ignoran submódulos guardados 
   ]);
   assert.equal(puedeLeerCatalogoParaPedidos('GET', '/', ['pedidos.ver']), true);
   assert.equal(puedeLeerCatalogoParaPedidos('GET', '/', ['domicilios.ver']), true);
+  assert.equal(puedeLeerCatalogoParaPedidos('GET', '/', ['factura_venta.ver']), true);
+  assert.equal(puedeLeerCatalogoParaPedidos('GET', '/', ['facturas.ver']), true);
+  assert.equal(puedeLeerCatalogoParaPedidos('POST', '/', ['factura_venta.ver']), false);
+  assert.equal(puedeLeerCatalogoParaPedidos('GET', '/', ['caja.ver']), false);
   assert.equal(puedeLeerCatalogoParaPedidos('POST', '/', ['domicilios.ver']), false);
   assert.equal(puedeLeerCatalogoParaPedidos('GET', '/categorias', ['pedidos.ver']), false);
   assert.equal(puedeLeerCatalogoParaPedidos('POST', '/', ['pedidos.ver']), false);

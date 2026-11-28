@@ -32,7 +32,7 @@ test('installer uses native DPI rendering and high-resolution artwork', () => {
   }
 });
 
-test('preload exposes only the app version, network printing, cash drawer and scale bridges', async () => {
+test('preload exposes only the app version, network/USB printing, cash drawer and scale bridges', async () => {
   const calls = [];
   const oyentes = new Map();
   let exposedName;
@@ -53,15 +53,17 @@ test('preload exposes only the app version, network printing, cash drawer and sc
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '..', 'preload.js'), 'utf8'), context);
 
   assert.equal(exposedName, 'posDesktop');
-  assert.deepEqual(Object.keys(exposedApi), ['appVersion', 'imprimirRed', 'cashDrawer', 'bascula']);
+  assert.deepEqual(Object.keys(exposedApi), ['appVersion', 'imprimirRed', 'impresion', 'cashDrawer', 'bascula']);
   await exposedApi.appVersion();
   await exposedApi.imprimirRed({ ip: '192.168.0.95', puerto: 9100, datos: 'eA==' });
+  await exposedApi.impresion.imprimirHtml('<p>factura</p>', 'POS-80');
   await exposedApi.cashDrawer.listPrinters();
   await exposedApi.cashDrawer.open({ printerName: 'Thermal' });
   await exposedApi.bascula.conectar({ path: 'COM3' });
-  assert.deepEqual(calls, [
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['pos:app-version'],
     ['pos:imprimir-red', { ip: '192.168.0.95', puerto: 9100, datos: 'eA==' }],
+    ['pos:imprimir-html', { html: '<p>factura</p>', impresora: 'POS-80' }],
     ['pos:cash-drawer:list-printers'],
     ['pos:cash-drawer:open', { printerName: 'Thermal' }],
     ['pos:bascula:conectar', { path: 'COM3' }],

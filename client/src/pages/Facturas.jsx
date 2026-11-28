@@ -10,6 +10,7 @@ import { useAuth, useToast } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, registrarEmpresa, logoImpresion } from '../print.js';
+import ImpresoraEquipo from '../components/ImpresoraEquipo.jsx';
 import { tipoDocumentoListo } from '../tipoDocumentoListo.js';
 import { diaColombia } from '../fechaComercial.js';
 import PagosMultiples from '../components/PagosMultiples.jsx';
@@ -1362,6 +1363,7 @@ export default function Facturas({ electronica = true }) {
             </select>
           </div>
         )}
+        <ImpresoraEquipo />
         <button className="btn btn-primary" disabled={!tipoFactura || !centroFacturacion} title={tipoFactura ? 'Factura directa' : `Configura el tipo de documento ${claseDocumento}`} onClick={abrirDirecta}><Icon name="cart" size={16} /> Factura directa</button>
       </div>
       {!centrosAsignados.length && <p className="mini" role="alert">No tienes compañías o centros de operaciones asignados. Contacta al administrador.</p>}

@@ -35,6 +35,17 @@ ManifestDPIAware true
   !insertmacro MUI_PAGE_FINISH
 !macroend
 
+!macro customInit
+  ; Detiene la base de la caja local antes de actualizar: si el instalador cerrara el POS a la fuerza,
+  ; PostgreSQL quedaria corriendo desde la carpeta vieja y la base dejaria de aceptar conexiones.
+  ReadEnvStr $0 APPDATA
+  ${If} ${FileExists} "$0\pos-desktop\local\pgdata\postmaster.pid"
+  ${AndIf} ${FileExists} "$INSTDIR\resources\postgres\bin\pg_ctl.exe"
+    nsExec::Exec '"$INSTDIR\resources\postgres\bin\pg_ctl.exe" stop -D "$0\pos-desktop\local\pgdata" -m fast -w -t 60'
+    Pop $1
+  ${EndIf}
+!macroend
+
 !macro customInstall
   ; Las actualizaciones automaticas no tocan el modo: la app conserva el que ya tenia.
   ${ifNot} ${isUpdated}
