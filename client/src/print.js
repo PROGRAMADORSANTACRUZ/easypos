@@ -34,6 +34,12 @@ export async function logoImpresion() {
   return empresa?.logo || LOGO_RECIBO;
 }
 
+// Solo el logo subido en Empresa (sin el de la marca por defecto); null si no hay.
+export async function logoSubido() {
+  const empresa = await obtenerEmpresa();
+  return empresa?.logo || null;
+}
+
 // Formato de impresión (TICKET_80 por defecto) configurado para un campo de Empresa
 // (ej. 'formatoFactura', 'formatoComanda', 'formatoCortesia', 'formatoPrefactura', 'formatoFacturaVenta').
 export async function formatoDe(campoEmpresa) {

@@ -9,7 +9,7 @@ import { Logo, overlayCierre } from '../components/ui/index.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
-import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, registrarEmpresa, logoImpresion } from '../print.js';
+import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, registrarEmpresa, logoImpresion, logoSubido } from '../print.js';
 import ImpresoraEquipo from '../components/ImpresoraEquipo.jsx';
 import { tipoDocumentoListo } from '../tipoDocumentoListo.js';
 import { diaColombia } from '../fechaComercial.js';
@@ -89,7 +89,8 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     : 'CRISTIAN FABIAN SERRANO MILLAN');
   const nitEmisor = compania?.nit || (esElectronica ? empresaRecibo?.nit || '' : '1045679622');
   const esLocalMuelle = !compania || String(compania.nit || '').startsWith('1045679622');
-  const logo = await logoImpresion();
+  // La factura de venta (no electrónica) solo lleva logo si se subió uno en Empresa.
+  const logo = esElectronica ? await logoImpresion() : await logoSubido();
   const cufe = f.cufe || '';
   const fechaAceptacion = f.fechaAceptacion || '';
   const firmaDigital = f.firmaDigital || '';
@@ -163,7 +164,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .pie { text-align: center; margin-top: 10px; font-size: 10px; color: #333; }
     .pie .big { font-size: 12px; font-weight: 700; color: #000; }
   </style></head><body>
-    <img class="logo" src="${logo}" alt="Logo">
+    ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
     <div class="marca${esElectronica ? '' : ' venta'}">${esc(nombreEmisor)}</div>
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitEmisor)}</div>` : ''}
     ${esElectronica ? `
