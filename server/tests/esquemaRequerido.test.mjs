@@ -12,6 +12,7 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   await db.exec(`CREATE TABLE "Permiso" (id SERIAL PRIMARY KEY, codigo TEXT UNIQUE NOT NULL, nombre TEXT NOT NULL, modulo TEXT);
     CREATE TABLE "Rol" (id SERIAL PRIMARY KEY, nombre TEXT UNIQUE NOT NULL);
     CREATE TABLE "RolPermiso" ("rolId" INT NOT NULL, "permisoId" INT NOT NULL, PRIMARY KEY ("rolId", "permisoId"));
+    CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
     INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };
@@ -22,4 +23,6 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   const permisos = await db.query(`SELECT r.nombre || ':' || p.codigo AS permiso FROM "RolPermiso" rp
     JOIN "Rol" r ON r.id = rp."rolId" JOIN "Permiso" p ON p.id = rp."permisoId" ORDER BY 1`);
   assert.deepEqual(permisos.rows.map((r) => r.permiso), ['ADMIN:devoluciones.crear', 'ADMIN:devoluciones.ver', 'CAJERO:devoluciones.crear', 'CAJERO:devoluciones.ver']);
+  const logo = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Empresa' AND column_name = 'Logo'`);
+  assert.equal(logo.rows.length, 1);
 });

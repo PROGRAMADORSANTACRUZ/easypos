@@ -1,8 +1,8 @@
-// Plantilla de Excel de productos: Referencia | Producto | Unidad de medida (KG o U) | Precio.
+// Plantilla de Excel de productos: Referencia | Producto | Unidad de medida (KG o U) | Categoria | Iva | Precio.
 // Se usa para descargar la plantilla vacia, exportar el catalogo y leer el archivo a importar.
 import ExcelJS from 'exceljs';
 
-export const COLUMNAS_PLANTILLA = ['Referencia', 'Producto', 'Unidad de medida', 'Precio'];
+export const COLUMNAS_PLANTILLA = ['Referencia', 'Producto', 'Unidad de medida', 'Categoria', 'Iva', 'Precio'];
 
 const normalizar = (texto) => String(texto ?? '').trim().toUpperCase()
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -32,7 +32,9 @@ function libroProductos(filas) {
     { header: COLUMNAS_PLANTILLA[0], key: 'referencia', width: 14 },
     { header: COLUMNAS_PLANTILLA[1], key: 'producto', width: 48 },
     { header: COLUMNAS_PLANTILLA[2], key: 'unidad', width: 18 },
-    { header: COLUMNAS_PLANTILLA[3], key: 'precio', width: 14 },
+    { header: COLUMNAS_PLANTILLA[3], key: 'categoria', width: 24 },
+    { header: COLUMNAS_PLANTILLA[4], key: 'iva', width: 8 },
+    { header: COLUMNAS_PLANTILLA[5], key: 'precio', width: 14 },
   ];
   ws.getRow(1).eachCell((celda) => {
     celda.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -40,6 +42,7 @@ function libroProductos(filas) {
   });
   ws.getColumn('referencia').numFmt = '@';
   ws.getColumn('precio').numFmt = '#,##0';
+  ws.getColumn('iva').numFmt = '0';
   filas.forEach((fila) => ws.addRow(fila));
   for (let fila = 2; fila <= Math.max(filas.length + 1, 500); fila++) {
     ws.getCell(`C${fila}`).dataValidation = {
@@ -54,6 +57,8 @@ function libroProductos(filas) {
     ['Referencia: código del producto. Si ya existe en el POS, se actualizan su nombre, unidad y precio.'],
     ['Producto: nombre como saldrá en la factura.'],
     ['Unidad de medida: KG si se vende por peso (el precio es por kilo) o U si se vende por unidad o paquete.'],
+    ['Categoria: grupo del producto (ej. CARNES FRIAS). Si no existe, se crea. Vacía no cambia la del producto.'],
+    ['Iva: porcentaje de IVA incluido en el precio (0, 5 o 19). Vacío no cambia el del producto (nuevo = 0).'],
     ['Precio: valor de venta con IVA incluido, sin puntos ni signo $ (ej. 19433).'],
     ['No cambies los títulos de la hoja Productos.'],
   ].forEach((fila) => ayuda.addRow(fila));
@@ -69,6 +74,8 @@ export function exportarProductosExcel(productos) {
     referencia: p.codigo || '',
     producto: p.nombre,
     unidad: unidadPlantilla(p),
+    categoria: p.categoria?.nombre || '',
+    iva: Number(p.iva) || 0,
     precio: Number(p.precio) || 0,
   }));
   return descargar(libroProductos(filas), 'Productos.xlsx');
@@ -96,10 +103,13 @@ export async function leerPlantillaProductos(archivo) {
     if (titulo.startsWith('REFERENCIA')) posiciones.referencia = columna;
     else if (titulo.startsWith('PRODUCTO') || titulo === 'NOMBRE') posiciones.producto = columna;
     else if (titulo.startsWith('UNIDAD') || titulo === 'UM') posiciones.unidad = columna;
+    else if (titulo.startsWith('CATEGORIA')) posiciones.categoria = columna;
+    else if (titulo.startsWith('IVA')) posiciones.iva = columna;
     else if (titulo.startsWith('PRECIO')) posiciones.precio = columna;
   });
   const faltan = ['referencia', 'producto', 'unidad', 'precio'].filter((c) => !posiciones[c]);
-  if (faltan.length) throw new Error(`La primera fila debe tener los títulos: ${COLUMNAS_PLANTILLA.join(', ')}.`);
+  if (faltan.length) throw new Error(`La primera fila debe tener los títulos: ${COLUMNAS_PLANTILLA.join(', ')} (Categoria e Iva son opcionales).`);
+  const celda = (row, clave) => (posiciones[clave] ? valorCelda(row.getCell(posiciones[clave]).value) : '');
   const filas = [];
   ws.eachRow((row, numero) => {
     if (numero === 1) return;
@@ -108,6 +118,8 @@ export async function leerPlantillaProductos(archivo) {
       referencia: String(valorCelda(row.getCell(posiciones.referencia).value)).trim(),
       producto: String(valorCelda(row.getCell(posiciones.producto).value)).trim(),
       unidad: String(valorCelda(row.getCell(posiciones.unidad).value)).trim(),
+      categoria: String(celda(row, 'categoria')).trim(),
+      iva: celda(row, 'iva'),
       precio: valorCelda(row.getCell(posiciones.precio).value),
     };
     if (fila.referencia || fila.producto || fila.unidad || String(fila.precio).trim()) filas.push(fila);

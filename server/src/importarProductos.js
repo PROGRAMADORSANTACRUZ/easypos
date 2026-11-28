@@ -1,5 +1,7 @@
-// Importacion masiva de productos desde la plantilla de Excel (Referencia, Producto, Unidad de medida, Precio).
-// Crea los productos nuevos y actualiza nombre, unidad y precio de los que ya existen con la misma referencia.
+// Importacion masiva de productos desde la plantilla de Excel
+// (Referencia, Producto, Unidad de medida, Categoria, Iva, Precio).
+// Crea los productos nuevos y actualiza los que ya existen con la misma referencia.
+// Categoria e Iva son opcionales: vacios no cambian el producto existente (al crear: sin categoria, IVA 0).
 export const MAX_FILAS_IMPORTACION = 3000;
 
 const UNIDADES = {
@@ -26,6 +28,14 @@ export function precioDeTexto(valor) {
   return Number.isFinite(numero) ? numero : null;
 }
 
+// "19", "19%", 0.19 (celda con formato de porcentaje) -> 19. Vacio -> undefined (no se toca).
+export function ivaDeTexto(valor) {
+  if (valor == null || String(valor).trim() === '') return undefined;
+  if (typeof valor === 'number') return valor > 0 && valor < 1 ? Math.round(valor * 10000) / 100 : valor;
+  const numero = Number(String(valor).replace(/[%\s]/g, '').replace(',', '.'));
+  return Number.isFinite(numero) ? numero : null;
+}
+
 export function validarFilasImportacion(filas) {
   if (!Array.isArray(filas) || filas.length === 0) return { error: 'La plantilla no trae productos.' };
   if (filas.length > MAX_FILAS_IMPORTACION) return { error: `Máximo ${MAX_FILAS_IMPORTACION} productos por archivo.` };
@@ -38,6 +48,8 @@ export function validarFilasImportacion(filas) {
     const nombre = String(fila?.producto ?? '').trim().toUpperCase();
     const unidad = unidadDeTexto(fila?.unidad);
     const precio = precioDeTexto(fila?.precio);
+    const iva = ivaDeTexto(fila?.iva);
+    const categoria = String(fila?.categoria ?? '').trim().toUpperCase() || undefined;
     const problemas = [];
     if (!referencia) problemas.push('falta la referencia');
     else if (referencia.length > 50) problemas.push('la referencia tiene más de 50 caracteres');
@@ -46,12 +58,14 @@ export function validarFilasImportacion(filas) {
     else if (nombre.length > 250) problemas.push('el nombre tiene más de 250 caracteres');
     if (!unidad) problemas.push(`unidad "${fila?.unidad ?? ''}" no válida (usa KG o U)`);
     if (precio == null || precio < 0) problemas.push('precio no válido');
+    if (iva === null || (iva !== undefined && (iva < 0 || iva > 100))) problemas.push('IVA no válido (usa 0, 5 o 19)');
+    if (categoria && categoria.length > 100) problemas.push('la categoría tiene más de 100 caracteres');
     if (problemas.length) {
       errores.push({ fila: numero, referencia, error: problemas.join(', ') });
       return;
     }
     vistas.add(referencia);
-    validas.push({ referencia, nombre, unidad, precio });
+    validas.push({ referencia, nombre, unidad, precio, ...(iva !== undefined && { iva }), ...(categoria && { categoria }) });
   });
   return { validas, errores };
 }
@@ -75,6 +89,19 @@ async function unidadesParaImportar(tx) {
   return ids;
 }
 
+// Busca las categorias por nombre y crea las que falten con el siguiente codigo (01, 02...).
+async function categoriasParaImportar(tx, nombres) {
+  const existentes = await tx.categoria.findMany();
+  const ids = Object.fromEntries(existentes.map((c) => [c.nombre.toUpperCase(), c.id]));
+  let ultimo = existentes.reduce((max, c) => (Number(c.codigo) > max ? Number(c.codigo) : max), 0);
+  for (const nombre of nombres) {
+    if (ids[nombre]) continue;
+    ultimo += 1;
+    ids[nombre] = (await tx.categoria.create({ data: { nombre, codigo: String(ultimo).padStart(2, '0') } })).id;
+  }
+  return ids;
+}
+
 export async function importarProductos(prisma, filas) {
   const { validas, errores, error } = validarFilasImportacion(filas);
   if (error) return { error };
@@ -83,12 +110,20 @@ export async function importarProductos(prisma, filas) {
   if (validas.length) {
     await prisma.$transaction(async (tx) => {
       const unidadId = await unidadesParaImportar(tx);
+      const categoriaId = await categoriasParaImportar(tx, [...new Set(validas.map((f) => f.categoria).filter(Boolean))]);
       const existentes = new Set((await tx.producto.findMany({
         where: { codigo: { in: validas.map((f) => f.referencia) } },
         select: { codigo: true },
       })).map((p) => p.codigo));
       for (const fila of validas) {
-        const datos = { nombre: fila.nombre, precio: fila.precio, unidadId: unidadId[fila.unidad] };
+        const datos = {
+          nombre: fila.nombre,
+          precio: fila.precio,
+          unidadId: unidadId[fila.unidad],
+          // El IVA del Excel manda sobre el impuesto del maestro que tuviera el producto.
+          ...(fila.iva !== undefined && { iva: fila.iva, impuestoId: null }),
+          ...(fila.categoria && { categoriaId: categoriaId[fila.categoria] }),
+        };
         if (existentes.has(fila.referencia)) {
           await tx.producto.update({ where: { codigo: fila.referencia }, data: datos });
           actualizados++;

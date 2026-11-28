@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { esApk } from './movil.js';
 import { mostrarVisorApk } from './visorApk.js';
+import { LOGO_RECIBO } from './logoRecibo.js';
 
 export const FORMATOS_IMPRESION = {
   TICKET_80: { mm: 80, label: 'Ticket 80mm (térmica estándar)' },
@@ -25,6 +26,12 @@ async function obtenerEmpresa() {
 // Si una pantalla ya cargó /empresa, comparte el dato para no repetir la llamada.
 export function registrarEmpresa(empresa) {
   if (empresa) empresaCache = empresa;
+}
+
+// Logo de las facturas y prefacturas: el subido en Empresa o, si no hay, el de la marca.
+export async function logoImpresion() {
+  const empresa = await obtenerEmpresa();
+  return empresa?.logo || LOGO_RECIBO;
 }
 
 // Formato de impresión (TICKET_80 por defecto) configurado para un campo de Empresa

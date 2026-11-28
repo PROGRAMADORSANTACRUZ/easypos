@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importarProductos, precioDeTexto, unidadDeTexto, validarFilasImportacion } from '../src/importarProductos.js';
+import { importarProductos, ivaDeTexto, precioDeTexto, unidadDeTexto, validarFilasImportacion } from '../src/importarProductos.js';
 
 test('interpreta precios y unidades como vienen de Excel', () => {
+  assert.equal(ivaDeTexto('19%'), 19);
+  assert.equal(ivaDeTexto(0.19), 19);
+  assert.equal(ivaDeTexto(''), undefined);
+  assert.equal(ivaDeTexto('x'), null);
   assert.equal(precioDeTexto(19433), 19433);
   assert.equal(precioDeTexto('$19.433'), 19433);
   assert.equal(precioDeTexto('$31,500'), 31500);
@@ -29,8 +33,13 @@ test('reporta por fila las referencias repetidas, unidades y precios invalidos',
 
 test('crea los nuevos, actualiza por referencia y deja el kilo con gramos', async () => {
   const unidades = [{ id: 'kg', nombre: 'KILO', abreviatura: 'KG', factorConversion: 1 }];
-  const productos = [{ codigo: '1003', nombre: 'VIEJO', precio: 1, unidadId: null }];
+  const productos = [{ codigo: '1003', nombre: 'VIEJO', precio: 1, unidadId: null, iva: 5, impuestoId: 'imp', categoriaId: 'c1' }];
+  const categorias = [{ id: 'c1', nombre: 'CARNES', codigo: '01' }];
   const tx = {
+    categoria: {
+      findMany: async () => categorias,
+      create: async ({ data }) => { const c = { id: `c${categorias.length + 1}`, ...data }; categorias.push(c); return c; },
+    },
     unidadMedida: {
       findMany: async () => unidades,
       create: async ({ data }) => { const u = { id: `u${unidades.length}`, ...data }; unidades.push(u); return u; },
@@ -45,11 +54,15 @@ test('crea los nuevos, actualiza por referencia y deja el kilo con gramos', asyn
   const prisma = { $transaction: (fn) => fn(tx) };
   const resultado = await importarProductos(prisma, [
     { referencia: '1003', producto: 'Punta gorda', unidad: 'KG', precio: '$54,000' },
-    { referencia: '6302', producto: 'Salchichon cervecero', unidad: 'U', precio: 11561 },
+    { referencia: '6302', producto: 'Salchichon cervecero', unidad: 'U', categoria: 'carnes frias', iva: '19%', precio: 11561 },
   ]);
   assert.deepEqual(resultado, { creados: 1, actualizados: 1, errores: [] });
   assert.equal(unidades[0].factorConversion, 1000);
-  assert.deepEqual(productos[0], { codigo: '1003', nombre: 'PUNTA GORDA', precio: 54000, unidadId: 'kg' });
+  // Sin categoria ni IVA en el Excel, el producto existente conserva los suyos.
+  assert.deepEqual(productos[0], { codigo: '1003', nombre: 'PUNTA GORDA', precio: 54000, unidadId: 'kg', iva: 5, impuestoId: 'imp', categoriaId: 'c1' });
   assert.equal(productos[1].unidadId, unidades.find((u) => u.abreviatura === 'U').id);
+  assert.deepEqual(categorias[1], { id: 'c2', nombre: 'CARNES FRIAS', codigo: '02' });
+  assert.equal(productos[1].categoriaId, 'c2');
+  assert.equal(productos[1].iva, 19);
   assert.deepEqual(await importarProductos(prisma, []), { error: 'La plantilla no trae productos.' });
 });

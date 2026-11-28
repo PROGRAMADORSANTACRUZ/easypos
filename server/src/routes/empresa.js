@@ -42,10 +42,15 @@ router.put('/', wrap(async (req, res) => {
   const {
     nit, razonSocial, nombreComercial, direccion, telefono, correo,
     certificadoDigital, passwordCertificado, softwareId, softwarePin, ambienteDIAN,
-    formatoFactura, formatoFacturaVenta, formatoComanda, formatoCortesia, formatoPrefactura,
+    formatoFactura, formatoFacturaVenta, formatoComanda, formatoCortesia, formatoPrefactura, logo,
   } = req.body;
+  if (logo && !/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(logo))) {
+    return res.status(400).json({ error: 'El logo debe ser una imagen PNG, JPG, WEBP o GIF' });
+  }
+  if (logo && String(logo).length > 1_500_000) return res.status(400).json({ error: 'El logo es muy pesado (máximo 1 MB)' });
 
   const data = {
+    ...(logo !== undefined && { logo: logo || null }),
     ...(nit !== undefined && { nit: limpiar(nit) }),
     ...(razonSocial !== undefined && { razonSocial: limpiar(razonSocial) }),
     ...(nombreComercial !== undefined && { nombreComercial: limpiar(nombreComercial) }),

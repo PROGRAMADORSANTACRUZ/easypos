@@ -46,7 +46,8 @@ export default function Caja() {
   const cargar = async () => {
     try {
       setCargando(true);
-      const [cs, aps, ctas] = await Promise.all([api.get('/cajas'), api.get('/aperturas'), api.get('/cuentas-contables')]);
+      // Las cuentas contables solo se usan para ingresos/egresos: sin ese permiso la caja igual debe cargar.
+      const [cs, aps, ctas] = await Promise.all([api.get('/cajas'), api.get('/aperturas'), api.get('/cuentas-contables').catch(() => [])]);
       setCajas(cs);
       setAperturas(aps);
       setCuentasContables(Array.isArray(ctas) ? ctas : []);
@@ -76,10 +77,10 @@ export default function Caja() {
 
   const abrir = async (e) => {
     e.preventDefault();
-    if (!caja) return notify('Primero crea la caja', 'err');
     try {
       setProcesando(true);
-      await api.post('/aperturas', { cajaId: caja.id, valorInicial: Number(valorInicial) || 0 });
+      // Sin caja creada (el cajero no puede crearla) el turno se abre igual, sin caja asociada.
+      await api.post('/aperturas', { cajaId: caja?.id || null, valorInicial: Number(valorInicial) || 0 });
       notify('Caja abierta');
       setValorInicial('');
       setAbrirModal(false);
@@ -255,7 +256,7 @@ export default function Caja() {
             </div>
           </div>
         </div>
-      ) : !caja ? (
+      ) : !caja && !puedeAbrir ? (
         <div className="card" style={{ marginBottom: 16 }}>
           <EmptyState
             icon="caja"

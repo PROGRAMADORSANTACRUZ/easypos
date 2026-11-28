@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import { LoadingState } from '../components/ui/index.jsx';
+import { registrarEmpresa } from '../print.js';
 
 const puede = (user, codigo) => (user?.permisos || []).includes(codigo);
 
@@ -68,6 +69,8 @@ export default function Empresa() {
   const [certNombre, setCertNombre] = useState('');
   const [passwordCertificado, setPasswordCertificado] = useState('');
   const [softwarePin, setSoftwarePin] = useState('');
+  const [logo, setLogo] = useState(undefined); // undefined = sin cambios, null = quitar, string = data URL nueva
+  const [logoActual, setLogoActual] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
 
@@ -85,6 +88,8 @@ export default function Empresa() {
           formatoCortesia: e.formatoCortesia || 'TICKET_80',
           formatoPrefactura: e.formatoPrefactura || 'TICKET_80',
         });
+        setLogoActual(e.logo || null);
+        setLogo(undefined);
         setEstado({
           tieneCertificado: !!e.tieneCertificado,
           tienePasswordCertificado: !!e.tienePasswordCertificado,
@@ -114,6 +119,16 @@ export default function Empresa() {
     }
   };
 
+  const elegirLogo = (file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) return notify('Elige una imagen PNG, JPG, WEBP o GIF.', 'err');
+    if (file.size > 1_000_000) return notify('El logo es muy pesado (máximo 1 MB).', 'err');
+    const reader = new FileReader();
+    reader.onload = () => setLogo(String(reader.result));
+    reader.onerror = () => notify('No se pudo leer la imagen', 'err');
+    reader.readAsDataURL(file);
+  };
+
   const guardar = async (e) => {
     e.preventDefault();
     const nitCheck = validarNit(form.nit);
@@ -133,6 +148,7 @@ export default function Empresa() {
       formatoComanda: form.formatoComanda,
       formatoCortesia: form.formatoCortesia,
       formatoPrefactura: form.formatoPrefactura,
+      ...(logo !== undefined && { logo }),
       // Campos sensibles: solo se envian si el usuario los tocó.
       ...(certificadoB64 !== undefined && { certificadoDigital: certificadoB64 }),
       ...(passwordCertificado !== '' && { passwordCertificado }),
@@ -140,7 +156,8 @@ export default function Empresa() {
     };
     setGuardando(true);
     try {
-      await api.put('/empresa', payload);
+      const guardada = await api.put('/empresa', payload);
+      registrarEmpresa(guardada);
       notify('Datos de la empresa guardados');
       setCertificadoB64(undefined); setCertNombre('');
       setPasswordCertificado(''); setSoftwarePin('');
@@ -198,6 +215,28 @@ export default function Empresa() {
             <input value={form.direccion} onChange={(e) => set('direccion', e.target.value)} disabled={!puedeEditar} />
           </div>
         </div>
+
+        <h3>Logo de las facturas</h3>
+        <p className="mini" style={{ marginTop: 0 }}>Sale arriba en las facturas y prefacturas impresas. Usa una imagen en blanco y negro con fondo blanco para que se vea bien en la tirilla.</p>
+        <div className="row" style={{ gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ width: 160, height: 100, border: '1px dashed var(--border)', borderRadius: 8, display: 'grid', placeItems: 'center', background: '#fff' }}>
+            {(logo !== undefined ? logo : logoActual)
+              ? <img src={logo !== undefined ? logo : logoActual} alt="Logo de las facturas" style={{ maxWidth: 150, maxHeight: 90 }} />
+              : <span className="mini" style={{ color: '#555' }}>Logo por defecto</span>}
+          </div>
+          {puedeEditar && (
+            <div className="row" style={{ gap: 8 }}>
+              <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+                <Icon name="upload" size={14} /> Subir logo
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { elegirLogo(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              {(logo !== undefined ? logo : logoActual) && (
+                <button type="button" className="btn btn-sm" onClick={() => setLogo(null)}>Quitar logo</button>
+              )}
+            </div>
+          )}
+        </div>
+        {logo !== undefined && <p className="mini">Guarda los cambios para aplicar el logo.</p>}
 
         <h3>Facturación electrónica</h3>
         <div className="grid form-2col">

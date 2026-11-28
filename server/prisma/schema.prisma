@@ -1068,6 +1068,7 @@ model Empresa {
   formatoComanda      String   @default("TICKET_80") @db.VarChar(20) @map("FormatoComanda")
   formatoCortesia     String   @default("TICKET_80") @db.VarChar(20) @map("FormatoCortesia")
   formatoPrefactura   String   @default("TICKET_80") @db.VarChar(20) @map("FormatoPrefactura")
+  logo                String?  @map("Logo") // data URL del logo para facturas y prefacturas impresas
   createdAt           DateTime @default(now()) @map("FechaCreacion")
 
   @@map("Empresa")

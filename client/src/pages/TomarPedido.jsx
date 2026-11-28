@@ -6,8 +6,7 @@ import { categoriasOrdenadas } from '../categoriasMenu.js';
 import { Icon } from '../icons.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import { LoadingState, overlayCierre, Modal, Button } from '../components/ui/index.jsx';
-import { LOGO_RECIBO } from '../logoRecibo.js';
-import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir } from '../print.js';
+import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, logoImpresion } from '../print.js';
 import { municipiosColombia } from '../municipiosColombia.js';
 import { esLlevar, notasSinLlevar, alternarLlevar } from '../llevar.js';
 import { CLAVE_LUPA, NIVELES_LUPA, cambiarNivelLupa, nivelLupaGuardado } from '../lupaMesa.js';
@@ -170,7 +169,7 @@ async function imprimirPrefacturaAsync(pedido) {
     .nota { text-align: center; font-size: 20px; margin-top: 6px; }
     .pie { text-align: center; margin-top: 8px; font-size: 20px; }
   </style></head><body>
-    <img class="logo" src="${LOGO_RECIBO}" alt="Asados Santacruz">
+    <img class="logo" src="${await logoImpresion()}" alt="Logo">
     <div class="titulo">Pre-cuenta</div>
     <div class="meta">
       <div><b>Mesa:</b> ${pedido.mesa?.numero ?? ''}</div>

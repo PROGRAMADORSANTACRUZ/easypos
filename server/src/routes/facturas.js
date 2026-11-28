@@ -270,6 +270,7 @@ async function emitirEnFactus(factura) {
         cliente: true,
         usuario: true,
         apertura: { include: { caja: true } },
+        compania: true,
         detalle: { include: { producto: { include: { impuesto: true } } } },
       },
     });
@@ -283,6 +284,7 @@ async function emitirEnFactus(factura) {
         cliente: true,
         usuario: true,
         apertura: { include: { caja: true } },
+        compania: true,
         detalle: { include: { producto: { include: { impuesto: true } } } },
       },
     });
@@ -548,6 +550,7 @@ router.post('/dividir', wrap(async (req, res) => {
           cliente: true,
           usuario: true,
           apertura: { include: { caja: true } },
+          compania: true,
           detalle: { include: { producto: { include: { impuesto: true } } } },
           pagos: true,
         },
@@ -682,6 +685,7 @@ router.post('/', wrap(async (req, res) => {
         cliente: true,
         usuario: true,
         apertura: { include: { caja: true } },
+        compania: true,
         detalle: { include: { producto: { include: { impuesto: true } } } },
       },
     });
@@ -827,6 +831,7 @@ router.post('/directa', wrap(async (req, res) => {
         cliente: true,
         usuario: true,
         apertura: { include: { caja: true } },
+        compania: true,
         detalle: { include: { producto: { include: { impuesto: true } } } },
       },
     });
