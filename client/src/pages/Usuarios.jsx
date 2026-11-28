@@ -346,9 +346,10 @@ export default function Usuarios() {
             <div className="field">
               <label>Compañías y centros permitidos <span className="mini">(obligatorio)</span></label>
               <div style={{ display: 'grid', gap: 10 }}>
-                {['004', '006'].map((companiaCodigo) => {
+                {[...new Map(centrosOperacion.map((centro) => [centro.companiaCodigo, centro.compania?.razonSocial || ''])).entries()]
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([companiaCodigo, razonSocial]) => {
                   const centros = centrosOperacion.filter((centro) => centro.companiaCodigo === companiaCodigo && centro.estado === 'Activo');
-                  const razonSocial = centros[0]?.compania?.razonSocial || (companiaCodigo === '004' ? 'CARNES SANTACRUZ S.A.S' : 'CRISTIAN FABIAN SERRANO MILLAN');
                   return (
                     <fieldset key={companiaCodigo} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 10 }}>
                       <legend className="mini">{companiaCodigo} · {razonSocial}</legend>

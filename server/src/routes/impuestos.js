@@ -17,7 +17,6 @@ const aBool = (v) => v === true || v === 'true' || v === 1 || v === '1';
 async function validarAlcance(companiaCodigo, centroOperacionCodigo) {
   if (!companiaCodigo && !centroOperacionCodigo) return null;
   if (!companiaCodigo || !centroOperacionCodigo) return 'Selecciona una compañía y su centro de operaciones';
-  if (!['004', '006'].includes(companiaCodigo)) return 'Solo se permiten las compañías 004 y 006';
   const centro = await prisma.centroOperacion.findFirst({
     where: { codigo: centroOperacionCodigo, companiaCodigo, estado: 'Activo' },
     select: { codigo: true },
@@ -37,7 +36,6 @@ router.get('/', wrap(async (req, res) => {
 
 router.get('/companias', wrap(async (_req, res) => {
   const companias = await prisma.compania.findMany({
-    where: { codigo: { in: ['004', '006'] } },
     orderBy: { codigo: 'asc' },
     select: { codigo: true, razonSocial: true },
   });
@@ -46,7 +44,7 @@ router.get('/companias', wrap(async (_req, res) => {
 
 router.get('/centros-operaciones', wrap(async (_req, res) => {
   const centros = await prisma.centroOperacion.findMany({
-    where: { companiaCodigo: { in: ['004', '006'] }, estado: 'Activo' },
+    where: { estado: 'Activo' },
     orderBy: [{ companiaCodigo: 'asc' }, { codigo: 'asc' }],
     select: { codigo: true, descripcion: true, companiaCodigo: true },
   });

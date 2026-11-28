@@ -136,12 +136,11 @@ async function validarCentrosOperacion(codigos, { obligatorio = false } = {}) {
     where: {
       codigo: { in: centros },
       estado: 'Activo',
-      companiaCodigo: { in: ['004', '006'] },
     },
     select: { codigo: true },
   });
   if (encontrados.length !== centros.length) {
-    return { error: 'Selecciona centros activos pertenecientes a las compañías 004 o 006' };
+    return { error: 'Selecciona centros de operaciones activos' };
   }
   return { centros, error: null };
 }
