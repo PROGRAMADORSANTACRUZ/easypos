@@ -337,7 +337,25 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(CLIENT_URL);
+}
+
+// Si abren el POS mientras el anterior aun se esta cerrando (respaldo y apagado de la base),
+// no hay ventana que mostrar: se reabre solo al terminar de cerrar.
+let reabrirAlCerrar = false;
+function atenderSegundaApertura() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  if (cerrandoLocal) {
+    reabrirAlCerrar = true;
+    return;
+  }
+  createWindow();
 }
 
 app.whenReady().then(async () => {
@@ -346,11 +364,7 @@ app.whenReady().then(async () => {
     app.exit(0);
     return;
   }
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on('second-instance', atenderSegundaApertura);
   Menu.setApplicationMenu(null);
   app.setAppUserModelId('com.gruposantacruz.pos');
   registrarCanalesCajon();
@@ -415,7 +429,10 @@ app.on('before-quit', (event) => {
       return postgresLocal.detener();
     })
     .catch((err) => registroLocal(err.message))
-    .finally(() => app.quit());
+    .finally(() => {
+      if (reabrirAlCerrar) app.relaunch();
+      app.quit();
+    });
 });
 
 app.on('quit', () => {

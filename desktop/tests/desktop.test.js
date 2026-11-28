@@ -113,19 +113,33 @@ test('packaged window has only native overlay controls and the POS icon', async 
   let appId;
   let serverOptions;
   let updateChecks = 0;
+  const appHandlers = {};
+  const ventanas = [];
   const app = {
     isPackaged: true,
     getPath: () => os.tmpdir(),
     whenReady: () => ({ then: (callback) => { ready = callback; } }),
-    on: () => {},
+    on: (evento, fn) => { appHandlers[evento] = fn; },
     setAppUserModelId: (value) => { appId = value; },
   };
   class BrowserWindow {
     constructor(options) {
       windowOptions = options;
       this.webContents = { setWindowOpenHandler: () => {} };
+      this.destruida = false;
+      this.oyentes = {};
+      ventanas.push(this);
     }
     once() {}
+    on(evento, fn) { this.oyentes[evento] = fn; }
+    isDestroyed() { return this.destruida; }
+    isMinimized() {
+      if (this.destruida) throw new TypeError('Object has been destroyed');
+      return false;
+    }
+    restore() {}
+    show() {}
+    focus() {}
     loadURL() {}
   }
   const desktopDir = path.resolve(__dirname, '..');
@@ -172,6 +186,14 @@ test('packaged window has only native overlay controls and the POS icon', async 
   assert.equal(windowOptions.webPreferences.preload, path.join(desktopDir, 'preload.js'));
   assert.equal(serverOptions.clientDist, path.join(desktopDir, 'web'));
   assert.equal(updateChecks, 1);
+
+  // Reabrir el POS con la ventana ya destruida no debe romper: abre una ventana nueva.
+  ventanas[0].destruida = true;
+  assert.doesNotThrow(() => appHandlers['second-instance']());
+  assert.equal(ventanas.length, 2);
+  ventanas[1].oyentes.closed();
+  assert.doesNotThrow(() => appHandlers['second-instance']());
+  assert.equal(ventanas.length, 3);
 });
 
 test('updater checks on start and offers to restart once the update is downloaded', async () => {
@@ -244,6 +266,7 @@ test('local desktop routes API through the window origin to preserve session coo
       this.webContents = { setWindowOpenHandler: () => {} };
     }
     once() {}
+    on() {}
     loadURL(url) { windowUrl = url; }
   }
   const context = {
