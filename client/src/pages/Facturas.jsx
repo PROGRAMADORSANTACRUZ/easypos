@@ -1151,21 +1151,36 @@ export default function Facturas({ electronica = true }) {
     return cantidad;
   };
 
-  const tomarPeso = (producto) => {
-    const cantidad = pesoParaProducto(producto);
-    if (cantidad) establecerCantidadDirecta(producto.id, cantidad);
+  // Ventana para digitar (o tomar de la báscula) el peso de un producto que se vende por kg/gr/lb.
+  const [pesando, setPesando] = useState(null); // { producto, valor }
+  const abrirPeso = (producto) => {
+    const enCarrito = carrito.find((c) => c.producto.id === producto.id);
+    const leido = bascula.lectura?.estable ? pesoParaProducto(producto, { avisar: false }) : null;
+    setPesando({ producto, valor: String(leido || enCarrito?.cantidad || '') });
+  };
+  const precisionPeso = (producto) => (Number(producto.unidad?.factorConversion) > 1 ? Number(producto.unidad.factorConversion) : 1000);
+  const cantidadPesada = pesando
+    ? Math.round(Number(String(pesando.valor).replace(',', '.')) * precisionPeso(pesando.producto)) / precisionPeso(pesando.producto)
+    : 0;
+  const confirmarPeso = (e) => {
+    e?.preventDefault();
+    if (!(cantidadPesada > 0)) return notify('Digita el peso del producto.', 'err');
+    const { producto } = pesando;
+    setCarrito((prev) => (prev.some((c) => c.producto.id === producto.id)
+      ? prev.map((c) => (c.producto.id === producto.id ? { ...c, cantidad: cantidadPesada } : c))
+      : [...prev, { producto, cantidad: cantidadPesada }]));
+    setPesando(null);
   };
 
   const agregarDirecta = (producto) => {
     if (producto.disponibles === 0) return notify(`${producto.nombre} sin inventario`, 'err');
+    if (esProductoPesable(producto)) return abrirPeso(producto);
     const factor = Number(producto.unidad?.factorConversion) > 0 ? Number(producto.unidad.factorConversion) : 1;
     const pasoRapido = factor > 1 ? 0.1 : 1;
-    // Un producto pesable nuevo entra con el peso estable de la bascula, si hay uno
-    const pesado = esProductoPesable(producto) && bascula.lectura?.estable ? pesoParaProducto(producto, { avisar: false }) : null;
     setCarrito((prev) => {
       const existe = prev.find((c) => c.producto.id === producto.id);
       if (existe) return prev.map((c) => (c.producto.id === producto.id ? { ...c, cantidad: Number(c.cantidad) + pasoRapido } : c));
-      return [...prev, { producto, cantidad: pesado || 1 }];
+      return [...prev, { producto, cantidad: 1 }];
     });
   };
 
@@ -2007,6 +2022,57 @@ export default function Facturas({ electronica = true }) {
         </div>
       </div>
 
+      {pesando && (
+        <div className="modal-overlay" style={{ zIndex: 110, alignItems: 'center' }} {...overlayCierre(() => setPesando(null))}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Icon name="bascula" size={18} /> Peso del producto
+              </h3>
+              <button className="btn btn-sm" title="Cerrar" onClick={() => setPesando(null)}><Icon name="close" size={18} /></button>
+            </div>
+            <form onSubmit={confirmarPeso}>
+              <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>{pesando.producto.nombre}</div>
+              <div className="mini" style={{ marginBottom: 12 }}>{money(pesando.producto.precio)} por {pesando.producto.unidad?.abreviatura}</div>
+              <div className="field">
+                <label htmlFor="peso-producto">Peso en {pesando.producto.unidad?.abreviatura} (ej. 0.750)</label>
+                <input
+                  id="peso-producto"
+                  type="number"
+                  inputMode="decimal"
+                  min={1 / precisionPeso(pesando.producto)}
+                  step={1 / precisionPeso(pesando.producto)}
+                  autoFocus
+                  value={pesando.valor}
+                  onChange={(e) => setPesando((p) => ({ ...p, valor: e.target.value }))}
+                  style={{ fontSize: 24, textAlign: 'right' }}
+                />
+              </div>
+              {bascula.disponible && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={!bascula.lectura?.estable}
+                  onClick={() => {
+                    const leido = pesoParaProducto(pesando.producto);
+                    if (leido) setPesando((p) => ({ ...p, valor: String(leido) }));
+                  }}
+                >
+                  <Icon name="bascula" size={16} /> Tomar de la báscula
+                </button>
+              )}
+              <div className="total-line grand" style={{ marginTop: 12 }}>
+                <span>Valor a cobrar</span><span>{money(cantidadPesada > 0 ? pesando.producto.precio * cantidadPesada : 0)}</span>
+              </div>
+              <div className="modal-foot" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                <button type="button" className="btn" onClick={() => setPesando(null)}>Cancelar</button>
+                <button type="submit" className="btn btn-primary" disabled={!(cantidadPesada > 0)}>Agregar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {directaAbierta && (
         <div className="modal-overlay" {...overlayCierre(() => setDirectaAbierta(false))}>
           <div className="modal factura-directa-modal" style={{ maxWidth: 1100 }} onClick={(e) => e.stopPropagation()}>
@@ -2089,20 +2155,23 @@ export default function Facturas({ electronica = true }) {
                         <tr key={c.producto.id}>
                           <td>
                             <div style={{ fontWeight: 600, textTransform: 'uppercase' }}>{c.producto.nombre}</div>
-                            <div className="mini">{money(c.producto.precio)} / {c.producto.unidad?.abreviatura || 'U'}</div>
+                            <div className="mini">
+                              {esProductoPesable(c.producto)
+                                ? `${Number(c.cantidad || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })} ${c.producto.unidad?.abreviatura} × ${money(c.producto.precio)}`
+                                : `${money(c.producto.precio)} / ${c.producto.unidad?.abreviatura || 'U'}`}
+                            </div>
                           </td>
                           <td>
                             <div className="qty">
                               <button className="btn btn-sm" title={`Restar ${pasoRapidoUnidad(c.producto)} ${c.producto.unidad?.abreviatura || 'U'}`} onClick={() => cambiarDirecta(c.producto.id, -pasoRapidoUnidad(c.producto))}>−</button>
                               <input className="qty-num" type="number" min={pasoUnidad(c.producto)} step={pasoUnidad(c.producto)} aria-label={`Cantidad en ${c.producto.unidad?.abreviatura || 'unidades'}`} value={c.cantidad} onChange={(e) => establecerCantidadDirecta(c.producto.id, e.target.value)} />
                               <button className="btn btn-sm" title={`Sumar ${pasoRapidoUnidad(c.producto)} ${c.producto.unidad?.abreviatura || 'U'}`} onClick={() => cambiarDirecta(c.producto.id, pasoRapidoUnidad(c.producto))}>+</button>
-                              {bascula.disponible && esProductoPesable(c.producto) && (
+                              {esProductoPesable(c.producto) && (
                                 <button
                                   className="btn btn-sm"
-                                  title="Tomar peso de la báscula"
-                                  aria-label={`Tomar peso de la báscula para ${c.producto.nombre}`}
-                                  disabled={!bascula.lectura?.estable}
-                                  onClick={() => tomarPeso(c.producto)}
+                                  title="Cambiar el peso"
+                                  aria-label={`Cambiar el peso de ${c.producto.nombre}`}
+                                  onClick={() => abrirPeso(c.producto)}
                                 >
                                   <Icon name="bascula" size={16} />
                                 </button>
