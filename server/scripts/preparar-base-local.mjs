@@ -47,6 +47,11 @@ export async function prepararBaseLocal(url, { nombre = 'CAJA LOCAL', log = cons
         throw error;
       }
       log('Esquema de la base local creado.');
+    } else {
+      // Base de una version anterior: agrega las tablas/columnas nuevas antes de que Prisma las use.
+      const { asegurarEsquema } = await import('../src/esquemaRequerido.js');
+      const estado = await asegurarEsquema({ $executeRawUnsafe: (sql) => cliente.query(sql) }, { log: { log() {}, error() {} } });
+      if (estado.errores.length) throw new Error(`No se pudo actualizar la base local: ${estado.errores.join(' | ')}`);
     }
   } finally {
     await cliente.end();
