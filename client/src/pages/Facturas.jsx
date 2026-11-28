@@ -656,7 +656,7 @@ export default function Facturas({ electronica = true }) {
   const [cliente, setCliente] = useState(''); // clienteId seleccionado en venta directa
   const [sucursalDirecta, setSucursalDirecta] = useState('');
   const [propinaDirecta, setPropinaDirecta] = useState(''); // propina en venta directa ('' = sugerir 10%)
-  const [sinPropinaDirecta, setSinPropinaDirecta] = useState(false);
+  const [sinPropinaDirecta, setSinPropinaDirecta] = useState(true); // la venta directa sale sin propina salvo que la marquen
   const [facturandoDirecta, setFacturandoDirecta] = useState(false);
   const [congeladas, setCongeladas] = useState([]);
   const [apertura, setApertura] = useState(null); // caja abierta actual (null = cerrada)
@@ -1127,7 +1127,7 @@ export default function Facturas({ electronica = true }) {
     setCliente(idDefault);
     setPagosDirecta({ recibe: '', pagos: [] });
     setPropinaDirecta('');
-    setSinPropinaDirecta(false);
+    setSinPropinaDirecta(true);
     setFiltroCat('');
     setBusquedaProd('');
     setDirectaAbierta(true);
@@ -1211,13 +1211,14 @@ export default function Facturas({ electronica = true }) {
     s + Math.round(c.producto.precio * c.cantidad * (Number(c.producto.iva) || 0) / (100 + (Number(c.producto.iva) || 0))), 0);
   const subtotalDirecta = Math.round((totalProductosDirecta - impuestoDirecta) * 100) / 100;
 
-  // Categorías presentes en el menú y productos filtrados por categoría + búsqueda
+  // Categorías presentes en el menú: siempre hay una elegida (la primera por defecto).
+  // Al buscar por nombre se busca en todas las categorías.
   const categoriasMenu = categoriasOrdenadas(productos);
+  const categoriaActiva = categoriasMenu.includes(filtroCat) ? filtroCat : categoriasMenu[0] || '';
+  const textoBusqueda = busquedaProd.trim().toLowerCase();
   const productosMenu = productos.filter((p) => {
-    const cat = p.categoria?.nombre || 'Sin categoría';
-    const okCat = !filtroCat || cat === filtroCat;
-    const okQ = !busquedaProd.trim() || p.nombre.toLowerCase().includes(busquedaProd.trim().toLowerCase());
-    return okCat && okQ;
+    if (textoBusqueda) return p.nombre.toLowerCase().includes(textoBusqueda) || (p.codigo || '').toLowerCase().includes(textoBusqueda);
+    return (p.categoria?.nombre || 'Sin categoría') === categoriaActiva;
   });
 
   // Propina de la venta directa: sugerida al 10% mientras no se digite otra.
@@ -1249,7 +1250,7 @@ export default function Facturas({ electronica = true }) {
       setCarrito(c.items);
       setCliente(c.cliente || idDefault);
       setPagosDirecta({ recibe: '', pagos: [] });
-      setSinPropinaDirecta(false);
+      setSinPropinaDirecta(true);
       setCongeladas((actuales) => actuales.filter((x) => x.id !== c.id));
       setDirectaAbierta(true);
     } catch (e) {
@@ -2099,19 +2100,12 @@ export default function Facturas({ electronica = true }) {
                   onChange={(e) => setBusquedaProd(e.target.value)}
                 />
                 <div className="menu-cats">
-                  <button
-                    type="button"
-                    className={`cat-chip ${filtroCat === '' ? 'active' : ''}`}
-                    onClick={() => setFiltroCat('')}
-                  >
-                    Todas
-                  </button>
                   {categoriasMenu.map((c) => (
                     <button
                       key={c}
                       type="button"
-                      className={`cat-chip ${filtroCat === c ? 'active' : ''}`}
-                      onClick={() => setFiltroCat(c)}
+                      className={`cat-chip ${!textoBusqueda && categoriaActiva === c ? 'active' : ''}`}
+                      onClick={() => { setFiltroCat(c); setBusquedaProd(''); }}
                     >
                       {c}
                     </button>

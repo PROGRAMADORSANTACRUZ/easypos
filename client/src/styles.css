@@ -1075,6 +1075,8 @@ tbody tr:last-child td { border-bottom: none; }
   padding-right: 6px;
 }
 .factura-directa-modal .directa-cuenta { border-left: 1px solid var(--border); padding-left: 16px; }
+/* Tarjetas de producto un poco más bajas para ver más productos sin bajar */
+.factura-directa-modal .producto-card:not(.con-foto) { aspect-ratio: 6 / 5; }
 @media (max-width: 700px) {
   .factura-directa-modal > .grid.grid-2 { grid-template-columns: minmax(0, 1fr); }
   .factura-directa-modal .directa-cuenta { border-left: 0; padding-left: 0; }
