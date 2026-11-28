@@ -12,14 +12,20 @@ const { crearServidorEstatico } = require('./static-server.js');
 const { iniciarActualizaciones } = require('./updater.js');
 const fs = require('node:fs');
 const { Bascula, PERFILES } = require('./bascula.js');
+const { leerModo, PostgresLocal, prepararBaseLocal } = require('./modoLocal.js');
 
 const API_PORT = process.env.PORT || 4010;
-const API_ORIGIN = app.isPackaged
+const API_LOCAL = `http://127.0.0.1:${API_PORT}`;
+let API_ORIGIN = app.isPackaged
   ? (process.env.POS_API_URL || 'https://pos.grupo-santacruz.com').replace(/\/+$/, '')
   : `http://localhost:${API_PORT}`;
 const CLIENT_PORT = process.env.CLIENT_PORT || 4011;
 const CLIENT_URL = `http://127.0.0.1:${CLIENT_PORT}`;
-const serverDir = path.join(__dirname, '..', 'server');
+const serverDir = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.join(__dirname, '..', 'server');
+const postgresBinDir = app.isPackaged
+  ? path.join(process.resourcesPath, 'postgres', 'bin')
+  : path.join(__dirname, 'node_modules', '@embedded-postgres', 'windows-x64', 'native', 'bin');
+let postgresLocal = null;
 const clientDist = process.env.CLIENT_DIST || (
   app.isPackaged ? path.join(__dirname, 'web') : path.join(__dirname, '..', 'client', 'dist')
 );
@@ -163,15 +169,41 @@ function registrarCanalesBascula() {
   });
 }
 
-function startServer() {
-  serverProcess = spawn(process.env.POS_NODE || 'node', [path.join(serverDir, 'src', 'index.js')], {
+function startServer(envExtra = null) {
+  const exe = envExtra ? process.execPath : (process.env.POS_NODE || 'node');
+  serverProcess = spawn(exe, [path.join(serverDir, 'src', 'index.js')], {
     cwd: serverDir,
-    env: { ...process.env, PORT: String(API_PORT) },
-    stdio: 'inherit',
+    env: { ...process.env, PORT: String(API_PORT), ...(envExtra || {}) },
+    stdio: envExtra ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+    windowsHide: true,
   });
+  if (envExtra) {
+    serverProcess.stdout.on('data', (d) => registroLocal(`api> ${d}`));
+    serverProcess.stderr.on('data', (d) => registroLocal(`api! ${d}`));
+  }
   serverProcess.on('exit', (code) => {
     console.log(`[POS] backend finalizado (code ${code})`);
   });
+}
+
+let archivoRegistroLocal = null;
+function registroLocal(texto) {
+  const linea = `[${new Date().toISOString()}] ${String(texto).trim()}\n`;
+  if (archivoRegistroLocal) fs.appendFile(archivoRegistroLocal, linea, () => {});
+  else console.log(linea.trim());
+}
+
+// Caja local: PostgreSQL propio + backend propio en este equipo (sin internet, base aparte de la nube).
+async function iniciarModoLocal() {
+  const dir = path.join(app.getPath('userData'), 'local');
+  fs.mkdirSync(dir, { recursive: true });
+  archivoRegistroLocal = path.join(dir, 'pos-local.log');
+  registroLocal('Iniciando caja local');
+  postgresLocal = new PostgresLocal({ dir, binDir: postgresBinDir, log: registroLocal });
+  await postgresLocal.iniciar();
+  await prepararBaseLocal(postgresLocal, { serverDir, log: registroLocal });
+  API_ORIGIN = API_LOCAL;
+  startServer({ DATABASE_URL: postgresLocal.url, JWT_SECRET: postgresLocal.config.jwtSecret, ELECTRON_RUN_AS_NODE: '1' });
 }
 
 function waitForServer(url, { retries = 60, delay = 500 } = {}) {
@@ -237,18 +269,34 @@ app.whenReady().then(async () => {
   app.setAppUserModelId('com.gruposantacruz.pos');
   registrarCanalesCajon();
   registrarCanalesBascula();
-  if (!app.isPackaged) startServer();
+  const modo = process.env.POS_MODO
+    || leerModo({ userData: app.getPath('userData'), resourcesDir: app.isPackaged ? process.resourcesPath : null });
+  let conServidorPropio = !app.isPackaged;
+  if (modo === 'local') {
+    try {
+      await iniciarModoLocal();
+      conServidorPropio = true;
+    } catch (err) {
+      registroLocal(err.stack || err.message);
+      dialog.showErrorBox('POS - Caja local', `No se pudo iniciar la base de datos local.\n\n${err.message}`);
+      app.exit(1);
+      return;
+    }
+  } else if (!app.isPackaged) {
+    startServer();
+  }
   staticServer = await crearServidorEstatico({
     clientDist,
     apiUrl: `${CLIENT_URL}/api`,
     apiProxyUrl: API_ORIGIN,
     port: CLIENT_PORT,
   });
-  if (!app.isPackaged) {
+  if (conServidorPropio) {
     try {
       await waitForServer(API_ORIGIN);
     } catch (err) {
       console.error('[POS]', err.message);
+      registroLocal(err.message);
     }
   }
   createWindow();
@@ -266,6 +314,18 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+// Apaga PostgreSQL de forma ordenada antes de salir para no dejar la base a medio escribir.
+let cerrandoLocal = false;
+app.on('before-quit', (event) => {
+  if (!postgresLocal || cerrandoLocal) return;
+  event.preventDefault();
+  cerrandoLocal = true;
+  if (serverProcess && !serverProcess.killed) serverProcess.kill();
+  postgresLocal.detener()
+    .catch((err) => registroLocal(err.message))
+    .finally(() => app.quit());
 });
 
 app.on('quit', () => {

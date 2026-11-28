@@ -13,6 +13,10 @@ on:
       - client/**
       - '!client/public/movil/**'
       - desktop/**
+      - server/src/**
+      - server/prisma/**
+      - server/scripts/preparar-base-local.mjs
+      - server/scripts/aprovisionar-caja-local.mjs
       - .github/workflows/desktop-release.yml
   workflow_dispatch:
 
@@ -53,6 +57,16 @@ jobs:
 
       - run: npm ci
         working-directory: client
+
+      # Backend que viaja dentro del instalador para el modo "caja local" (sin internet).
+      - run: npm ci
+        working-directory: server
+
+      - name: Generar clientes Prisma del backend
+        working-directory: server
+        run: |
+          npx prisma generate --schema=prisma/schema.prisma
+          npx prisma generate --schema=prisma/platform/schema.prisma
 
       - run: npm ci
         working-directory: desktop

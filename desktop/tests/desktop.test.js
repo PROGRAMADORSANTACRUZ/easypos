@@ -113,6 +113,7 @@ test('packaged window has only native overlay controls and the POS icon', async 
   let updateChecks = 0;
   const app = {
     isPackaged: true,
+    getPath: () => os.tmpdir(),
     whenReady: () => ({ then: (callback) => { ready = callback; } }),
     on: () => {},
     setAppUserModelId: (value) => { appId = value; },
@@ -128,7 +129,7 @@ test('packaged window has only native overlay controls and the POS icon', async 
   const desktopDir = path.resolve(__dirname, '..');
   const context = {
     __dirname: desktopDir,
-    process: { env: {}, platform: 'win32' },
+    process: { env: {}, platform: 'win32', resourcesPath: path.join(desktopDir, 'resources') },
     console,
     require: (name) => {
       if (name === 'electron') {
@@ -139,6 +140,7 @@ test('packaged window has only native overlay controls and the POS icon', async 
           ipcMain: { handle() {} },
         };
       }
+      if (name === './modoLocal.js') return { leerModo: () => 'nube' };
       if (name === './static-server.js') {
         return { crearServidorEstatico: async (options) => { serverOptions = options; return { close() {} }; } };
       }
@@ -200,12 +202,37 @@ test('release config publishes installers to GitHub for the updater', () => {
   assert.ok(build.files.includes('updater.js'));
 });
 
+test('el modo elegido al instalar gana en cada reinstalacion y las actualizaciones lo conservan', (t) => {
+  const { leerModo, ARCHIVO_INSTALADOR } = require('../modoLocal.js');
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-modo-'));
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  const userData = path.join(raiz, 'userData');
+  const resourcesDir = path.join(raiz, 'resources');
+  fs.mkdirSync(resourcesDir);
+  const instalador = path.join(resourcesDir, ARCHIVO_INSTALADOR);
+
+  assert.equal(leerModo({ userData, resourcesDir }), 'nube');
+
+  fs.writeFileSync(instalador, 'local');
+  assert.equal(leerModo({ userData, resourcesDir }), 'local');
+
+  // Actualizacion automatica: reemplaza los recursos sin archivo del instalador.
+  fs.rmSync(instalador);
+  assert.equal(leerModo({ userData, resourcesDir }), 'local');
+
+  // Reinstalacion eligiendo la nube.
+  fs.writeFileSync(instalador, 'nube');
+  fs.utimesSync(instalador, new Date(), new Date(Date.now() + 5000));
+  assert.equal(leerModo({ userData, resourcesDir }), 'nube');
+});
+
 test('local desktop routes API through the window origin to preserve session cookies', async () => {
   let ready;
   let serverOptions;
   let windowUrl;
   const app = {
     isPackaged: false,
+    getPath: () => os.tmpdir(),
     whenReady: () => ({ then: (callback) => { ready = callback; } }),
     on: () => {},
     setAppUserModelId: () => {},
@@ -228,6 +255,7 @@ test('local desktop routes API through the window origin to preserve session coo
         Menu: { setApplicationMenu: () => {} },
         ipcMain: { handle() {} },
       };
+      if (name === './modoLocal.js') return { leerModo: () => 'nube' };
       if (name === './static-server.js') {
         return { crearServidorEstatico: async (options) => { serverOptions = options; return { close() {} }; } };
       }

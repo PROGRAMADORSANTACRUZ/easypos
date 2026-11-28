@@ -13,6 +13,7 @@ ManifestDPIAware true
 !endif
 
 !macro customPageAfterChangeDir
+  Page custom PosModoCrear PosModoSalir
   !define MUI_PAGE_HEADER_TEXT "Preparando tu punto de venta"
   !define MUI_PAGE_HEADER_SUBTEXT "ASADOS SANTACRUZ  /  Instalacion de escritorio"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW PosInstallationShow
@@ -34,11 +35,27 @@ ManifestDPIAware true
   !insertmacro MUI_PAGE_FINISH
 !macroend
 
+!macro customInstall
+  ; Las actualizaciones automaticas no tocan el modo: la app conserva el que ya tenia.
+  ${ifNot} ${isUpdated}
+    ${if} $PosModo != "local"
+      StrCpy $PosModo "nube"
+    ${endif}
+    FileOpen $0 "$INSTDIR\resources\modo-instalacion.txt" w
+    FileWrite $0 $PosModo
+    FileClose $0
+  ${endif}
+!macroend
+
 !macro customHeader
   BrandingText "ASADOS SANTACRUZ  |  POS"
   SetFont "Segoe UI" 9
 
   !ifndef BUILD_UNINSTALLER
+  !include nsDialogs.nsh
+  Var PosModo
+  Var PosRadioNube
+  Var PosRadioLocal
   Function PosGuiInit
     SetCtlColors $HWNDPARENT EDDFCA 1E1B18
     GetDlgItem $0 $HWNDPARENT 1028
@@ -61,6 +78,47 @@ ManifestDPIAware true
   Function PosFinishShow
     System::Call 'uxtheme::SetWindowTheme(p$mui.FinishPage.Run, w "", w "")'
     SetCtlColors $mui.FinishPage.Run FFFFFF 1E1B18
+  FunctionEnd
+
+  ; Pregunta si esta caja trabaja con la base de la nube o con una base de datos local nueva.
+  Function PosModoCrear
+    ${if} ${isUpdated}
+      Abort
+    ${endif}
+    !insertmacro MUI_HEADER_TEXT "Tipo de caja" "Elige donde se guardan las ventas de este equipo"
+    nsDialogs::Create 1018
+    Pop $0
+    SetCtlColors $0 EDDFCA 1E1B18
+    ${NSD_CreateLabel} 0 0 100% 24u "Esta caja va a trabajar con:"
+    Pop $1
+    SetCtlColors $1 EDDFCA 1E1B18
+    ${NSD_CreateRadioButton} 10u 28u 100% 14u "Base de datos en la NUBE (la actual de los restaurantes, requiere internet)"
+    Pop $PosRadioNube
+    SetCtlColors $PosRadioNube EDDFCA 1E1B18
+    ${NSD_CreateLabel} 24u 42u 90% 20u "Recomendado para las cajas de siempre."
+    Pop $1
+    SetCtlColors $1 B0A89E 1E1B18
+    ${NSD_CreateRadioButton} 10u 68u 100% 14u "Base de datos LOCAL nueva en este equipo (sin internet, para eventos)"
+    Pop $PosRadioLocal
+    SetCtlColors $PosRadioLocal EDDFCA 1E1B18
+    ${NSD_CreateLabel} 24u 82u 90% 30u "Instala PostgreSQL dentro del POS con una base vacia y aparte. Usuario: admin  /  Clave: admin123. Los productos se cargan en esta caja."
+    Pop $1
+    SetCtlColors $1 B0A89E 1E1B18
+    ${if} $PosModo == "local"
+      ${NSD_Check} $PosRadioLocal
+    ${else}
+      ${NSD_Check} $PosRadioNube
+    ${endif}
+    nsDialogs::Show
+  FunctionEnd
+
+  Function PosModoSalir
+    ${NSD_GetState} $PosRadioLocal $0
+    ${if} $0 == ${BST_CHECKED}
+      StrCpy $PosModo "local"
+    ${else}
+      StrCpy $PosModo "nube"
+    ${endif}
   FunctionEnd
   !endif
 !macroend

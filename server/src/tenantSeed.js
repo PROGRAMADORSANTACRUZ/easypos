@@ -10,6 +10,7 @@ const MODULOS = {
   factura_venta: ['ver', 'crear'],
   cortesias: ['ver', 'crear'],
   notas_credito: ['ver', 'crear', 'editar', 'eliminar'],
+  devoluciones: ['ver', 'crear'],
   notas_debito: ['ver', 'crear', 'editar', 'eliminar'],
   retenciones: ['ver', 'crear', 'editar', 'eliminar'],
   compras: ['ver', 'crear', 'editar', 'eliminar'],

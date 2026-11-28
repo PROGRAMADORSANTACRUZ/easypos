@@ -10,13 +10,15 @@
     "build:client": "npm --prefix ../client run build",
     "copy:client": "node copy-client.js",
     "build:branding": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File build-branding.ps1",
-    "prepare:desktop": "npm run build:branding && npm run build:client && npm run copy:client",
+    "prepare:desktop": "npm run build:branding && npm run build:client && npm run copy:client && npm run prepare:server",
+    "prepare:server": "node preparar-servidor.js",
     "pack": "npm run prepare:desktop && electron-builder --dir",
     "dist": "npm run prepare:desktop && electron-builder --win"
   },
   "devDependencies": {
     "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "embedded-postgres": "17.12.0-beta.19"
   },
   "build": {
     "appId": "com.gruposantacruz.pos",
@@ -33,8 +35,19 @@
       "static-server.js",
       "updater.js",
       "bascula.js",
+      "modoLocal.js",
       "build/icon.ico",
       "web/**"
+    ],
+    "extraResources": [
+      {
+        "from": "server-dist",
+        "to": "server"
+      },
+      {
+        "from": "node_modules/@embedded-postgres/windows-x64/native",
+        "to": "postgres"
+      }
     ],
     "win": {
       "icon": "build/icon.ico",
