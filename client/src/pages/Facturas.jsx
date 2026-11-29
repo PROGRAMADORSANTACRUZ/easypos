@@ -18,6 +18,7 @@ import { etiquetaPagos, resumirPagos, formasPagoActivas, esPagoEfectivo } from '
 import { calcularPropinaSugerida, calcularTotalesPedido } from '../totalesPedido.js';
 import { PanelBascula, useBascula } from '../components/Bascula.jsx';
 import { cantidadDesdePeso, esProductoPesable } from '../bascula.js';
+import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
 
 // Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
 function numeroDian(f) {
@@ -30,6 +31,11 @@ let empresaRecibo = null;
 // Tipo de documento FACTURA activo (parametrizado en Parámetros > Tipos de documentos); da el Número de resolución del bloque legal.
 let tipoFacturaRecibo = null;
 const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+// <img> del logo de impresión, o nada si la edición no tiene logo y no se subió uno.
+const imgLogo = async () => {
+  const logo = await logoImpresion();
+  return logo ? `<img class="logo" src="${logo}" alt="Logo">` : '';
+};
 
 // Propina sugerida: 10% del total (editable por el cajero/cliente).
 export const sugPropina = calcularPropinaSugerida;
@@ -73,7 +79,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     vigHasta: fFecha(tipoDoc.fechaResolucionVcto),
     vigMeses: mesesVig(tipoDoc.fechaResolucion, tipoDoc.fechaResolucionVcto),
     elaboradoPor: (f.usuario?.nombre || '').toUpperCase(),
-    software: 'Sistema POS GRUPO SANTACRUZ',
+    software: MARCA.software,
     fabricante: empresaRecibo?.razonSocial || '',
     fabricanteNit: empresaRecibo?.nit || '',
     proveedor: 'Factus',
@@ -84,11 +90,12 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   const esElectronica = f.estadoDIAN !== 'NO_APLICA';
   // El emisor es la compañía del tipo de documento con que se facturó (la del centro del usuario).
   const compania = f.compania || null;
-  const nombreEmisor = compania?.razonSocial || (esElectronica
-    ? empresaRecibo?.nombreComercial || empresaRecibo?.razonSocial || 'Asados Santacruz'
-    : 'CRISTIAN FABIAN SERRANO MILLAN');
-  const nitEmisor = compania?.nit || (esElectronica ? empresaRecibo?.nit || '' : '1045679622');
-  const esLocalMuelle = !compania || String(compania.nit || '').startsWith('1045679622');
+  const nombreEmisor = compania?.razonSocial || (esElectronica || !EMISOR_VENTA_LOCAL
+    ? empresaRecibo?.nombreComercial || empresaRecibo?.razonSocial || MARCA.nombre
+    : EMISOR_VENTA_LOCAL.nombre);
+  const nitEmisor = compania?.nit || (esElectronica || !EMISOR_VENTA_LOCAL ? empresaRecibo?.nit || '' : EMISOR_VENTA_LOCAL.nit);
+  const esLocalMuelle = Boolean(EMISOR_VENTA_LOCAL) && (!compania || String(compania.nit || '').startsWith(EMISOR_VENTA_LOCAL.nit));
+  const lineaSub = (texto, prefijo = '') => (texto ? `<div class="sub">${prefijo}${esc(texto)}</div>` : '');
   // La factura de venta (no electrónica) solo lleva logo si se subió uno en Empresa.
   const logo = esElectronica ? await logoImpresion() : await logoSubido();
   const cufe = f.cufe || '';
@@ -168,15 +175,12 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     <div class="marca${esElectronica ? '' : ' venta'}">${esc(nombreEmisor)}</div>
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitEmisor)}</div>` : ''}
     ${esElectronica ? `
-      <div class="sub">${esc(empresaRecibo?.direccion || 'KM 3 VIA ORIENTAL')}</div>
-      <div class="sub">${esc(empresaRecibo?.ciudad || 'Malambo - Atlántico')}</div>
-      <div class="sub">Cel ${esc(empresaRecibo?.telefono || '3005682955')}</div>
-    ` : esLocalMuelle ? `
-      <div class="sub">Centro Comercial Muelle del Río, local C 07</div>
-      <div class="sub">Calle 118 # 42B-185 Barranquilla</div>
-    ` : `
-      ${empresaRecibo?.direccion ? `<div class="sub">${esc(empresaRecibo.direccion)}</div>` : ''}
-      ${empresaRecibo?.telefono ? `<div class="sub">Cel ${esc(empresaRecibo.telefono)}</div>` : ''}
+      ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
+      ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
+      ${lineaSub(empresaRecibo?.telefono || CONTACTO_POR_DEFECTO.telefono, 'Cel ')}
+    ` : esLocalMuelle ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
+      ${lineaSub(empresaRecibo?.direccion)}
+      ${lineaSub(empresaRecibo?.telefono, 'Cel ')}
     `}
     <hr class="hr" />
     <div class="info">
@@ -302,7 +306,7 @@ async function imprimirPrefactura(pedido) {
     .pie { text-align: center; margin-top: 10px; font-size: 20px; color: #333; }
     .pie .big { font-size: 20px; font-weight: 700; color: #000; }
   </style></head><body>
-    <img class="logo" src="${await logoImpresion()}" alt="Logo">
+    ${await imgLogo()}
     ${empresaRecibo?.razonSocial || empresaRecibo?.nombreComercial
       ? `<div class="marca">${esc(empresaRecibo.nombreComercial || empresaRecibo.razonSocial)}</div>`
       : ''}
@@ -867,7 +871,7 @@ export default function Facturas({ electronica = true }) {
     if (!filas.length) return notify('Las facturas seleccionadas no tienen líneas para exportar', 'err');
 
     const libro = new ExcelJS.Workbook();
-    libro.creator = 'Asados Santacruz';
+    libro.creator = MARCA.nombre;
     libro.created = new Date();
     const hoja = libro.addWorksheet('Interfaz factura venta', { views: [{ state: 'frozen', ySplit: 1 }] });
     hoja.addRow(columnas);
@@ -1843,7 +1847,7 @@ export default function Facturas({ electronica = true }) {
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0 }}>Historial</h3>
-            {!electronica && (
+            {!electronica && MARCA.siesa && (
               <button className="btn btn-sm" type="button" onClick={exportarInterfaz} disabled={!facturasFiltradas.length} title="Descargar interfaz contable Excel">
                 <Icon name="download" size={16} /> Descargar interfaz
               </button>
@@ -1920,7 +1924,11 @@ export default function Facturas({ electronica = true }) {
               <div style={{ textAlign: 'center', marginBottom: 14 }}>
                 {electronica
                   ? <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><Logo height={38} /></div>
-                  : <div style={{ fontWeight: 700, marginBottom: 6 }}>CRISTIAN FABIAN SERRANO MILLAN · NIT 1045679622</div>}
+                  : <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                    {sel.compania?.razonSocial
+                      ? `${sel.compania.razonSocial} · NIT ${sel.compania.nit}`
+                      : EMISOR_VENTA_LOCAL ? `${EMISOR_VENTA_LOCAL.nombre} · NIT ${EMISOR_VENTA_LOCAL.nit}` : empresaRecibo?.razonSocial || MARCA.nombre}
+                  </div>}
                 <div className="mini">Factura {numeroDian(sel)} · {fecha(sel.createdAt)}</div>
                 <div className="mini">
                   {sel.pedido?.mesa?.numero != null
@@ -1954,11 +1962,11 @@ export default function Facturas({ electronica = true }) {
                   </>
                 )}
               </div>}
-              <div style={{ marginBottom: 12, textAlign: 'center' }}>
+              {MARCA.siesa && <div style={{ marginBottom: 12, textAlign: 'center' }}>
                 <button type="button" className="btn btn-sm" disabled={reenviandoSiesa === sel.id} onClick={() => reenviarSiesa(sel)} title="Envía la factura a Siesa si aún no fue aceptada">
                   {reenviandoSiesa === sel.id ? 'Enviando…' : 'Enviar a Siesa'}
                 </button>
-              </div>
+              </div>}
               <table>
                 <tbody>
                   {sel.pedido?.items?.map((it) => (

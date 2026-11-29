@@ -37,15 +37,33 @@ function leerModo({ userData, resourcesDir }) {
   } catch {}
   const instalador = resourcesDir && path.join(resourcesDir, ARCHIVO_INSTALADOR);
   if (instalador && fs.existsSync(instalador)) {
-    const elegido = fs.readFileSync(instalador, 'utf8').trim().toLowerCase() === 'local' ? 'local' : 'nube';
+    // Linea 1: nube|local. Linea 2 (edicion generica): direccion del servidor en la nube.
+    const [primera = '', segunda = ''] = fs.readFileSync(instalador, 'utf8').split(/\r?\n/).map((linea) => linea.trim());
+    const elegido = primera.toLowerCase() === 'local' ? 'local' : 'nube';
     const marca = fs.statSync(instalador).mtimeMs;
     if (!actual || actual.marcaInstalador !== marca) {
-      actual = { modo: elegido, marcaInstalador: marca };
+      actual = { modo: elegido, marcaInstalador: marca, ...(segunda && { servidor: normalizarServidor(segunda) }) };
       fs.mkdirSync(userData, { recursive: true });
       fs.writeFileSync(guardado, JSON.stringify(actual, null, 2));
     }
   }
   return actual?.modo === 'local' ? 'local' : 'nube';
+}
+
+// "pos.miempresa.com" -> "https://pos.miempresa.com" (sin / final).
+function normalizarServidor(texto) {
+  const limpio = String(texto || '').trim().replace(/\/+$/, '');
+  if (!limpio) return '';
+  return /^https?:\/\//i.test(limpio) ? limpio : `https://${limpio}`;
+}
+
+// Servidor en la nube elegido al instalar (edicion generica); '' si no se configuro.
+function leerServidorNube({ userData }) {
+  try {
+    return normalizarServidor(JSON.parse(fs.readFileSync(path.join(userData, 'modo.json'), 'utf8')).servidor);
+  } catch {
+    return '';
+  }
 }
 
 function leerConfig(dir) {
@@ -290,6 +308,6 @@ function restaurarRespaldo(respaldo, dir) {
 }
 
 module.exports = {
-  leerModo, PostgresLocal, prepararBaseLocal, ARCHIVO_INSTALADOR,
+  leerModo, leerServidorNube, normalizarServidor, PostgresLocal, prepararBaseLocal, ARCHIVO_INSTALADOR,
   respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, CARPETA_USB, primerPuertoLibre,
 };

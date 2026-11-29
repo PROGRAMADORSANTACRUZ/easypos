@@ -169,7 +169,7 @@ async function imprimirPrefacturaAsync(pedido) {
     .nota { text-align: center; font-size: 20px; margin-top: 6px; }
     .pie { text-align: center; margin-top: 8px; font-size: 20px; }
   </style></head><body>
-    <img class="logo" src="${await logoImpresion()}" alt="Logo">
+    ${await (async () => { const logo = await logoImpresion(); return logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''; })()}
     <div class="titulo">Pre-cuenta</div>
     <div class="meta">
       <div><b>Mesa:</b> ${pedido.mesa?.numero ?? ''}</div>

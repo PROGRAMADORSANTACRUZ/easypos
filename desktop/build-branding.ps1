@@ -1,9 +1,19 @@
+param(
+    # Imagen del logo (claro) y carpeta donde se dejan icon.ico, header.bmp y sidebar.bmp del instalador.
+    [Alias('Logo')][string]$RutaLogo = (Join-Path $PSScriptRoot '..\client\public\logo-claro.png'),
+    [string]$Salida = (Join-Path $PSScriptRoot 'build'),
+    [string]$Pie = 'ASADOS SANTACRUZ',
+    # Imagen cuadrada opcional para el icono (si no, se usa el logo).
+    [string]$Icono = ''
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$output = Join-Path $PSScriptRoot 'build'
-$logoPath = Join-Path $PSScriptRoot '..\client\public\logo-claro.png'
-$logo = [System.Drawing.Image]::FromFile($logoPath)
+$output = $Salida
+New-Item -ItemType Directory -Force $output | Out-Null
+$logoPath = $RutaLogo
+$logo = [System.Drawing.Image]::FromFile((Resolve-Path $logoPath))
+$iconoImg = if ($Icono) { [System.Drawing.Image]::FromFile((Resolve-Path $Icono)) } else { $logo }
 $background = [System.Drawing.ColorTranslator]::FromHtml('#1E1B18')
 $cream = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#EDDFCA'))
 $muted = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#B0A89E'))
@@ -40,7 +50,7 @@ try {
         $graphics.FillRectangle($red, 18, 153, 32, 3)
         $graphics.DrawString("Todo tu restaurante,`nen un solo lugar.", $bodyFont, $cream, 18, 171)
         $graphics.DrawString("VENTAS  /  MESAS`nCAJA  /  INVENTARIO", $smallFont, $muted, 18, 231)
-        $graphics.DrawString('ASADOS SANTACRUZ', $smallFont, $cream, 18, 289)
+        if ($Pie) { $graphics.DrawString($Pie, $smallFont, $cream, 18, 289) }
         $sidebar.Save((Join-Path $output 'sidebar.bmp'), [System.Drawing.Imaging.ImageFormat]::Bmp)
     } finally { $graphics.Dispose(); $sidebar.Dispose() }
 
@@ -62,8 +72,9 @@ try {
             $graphics.Clear($background)
             $graphics.FillRectangle($red, 0, 0, $size, [Math]::Max(1, [int]($size * 0.045)))
             $width = [int]($size * 0.9)
-            $height = [int]($width * $logo.Height / $logo.Width)
-            Draw-Logo $graphics ([int](($size - $width) / 2)) ([int](($size - $height) / 2)) $width
+            $height = [int]($width * $iconoImg.Height / $iconoImg.Width)
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.DrawImage($iconoImg, [int](($size - $width) / 2), [int](($size - $height) / 2), $width, $height)
             $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
             $frames += ,@{ Size = $size; Bytes = $stream.ToArray() }
         } finally { $graphics.Dispose(); $bitmap.Dispose(); $stream.Dispose() }
@@ -90,8 +101,9 @@ try {
         }
         foreach ($frame in $frames) { $writer.Write([byte[]]$frame.Bytes) }
     } finally { $writer.Dispose(); $iconStream.Dispose() }
-    Write-Output 'Branding generado desde client\public\logo-claro.png'
+    Write-Output "Branding del instalador generado en $output"
 } finally {
+    if ($iconoImg -ne $logo) { $iconoImg.Dispose() }
     $logo.Dispose()
     $cream.Dispose()
     $muted.Dispose()

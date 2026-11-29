@@ -2,6 +2,7 @@ import { llamarNativo } from './movil.js';
 import { impresoraDelCelular, impresoraPrefacturas, imprimirTirillaEnRed, sinImpresionDirecta } from './impresoraTirillas.js';
 import { obtenerImpresorasLocal } from './impresorasLocal.js';
 import { abrirConfigImpresoras } from './configImpresoras.js';
+import { MARCA } from './marca.js';
 
 // Visor de tirillas dentro de la APK. Android WebView no abre ventanas emergentes de impresión:
 // aquí la tirilla se muestra en una capa propia y el botón Atrás de Android solo la cierra.
@@ -21,7 +22,7 @@ window.addEventListener('popstate', () => {
 
 async function imprimirConAndroid(html, marco) {
   try {
-    await llamarNativo('Impresion', 'imprimir', { html, nombre: 'POS Santacruz' });
+    await llamarNativo('Impresion', 'imprimir', { html, nombre: MARCA.nombre });
   } catch {
     try { marco.contentWindow?.print(); } catch { /* Sin servicio de impresión disponible. */ }
   }

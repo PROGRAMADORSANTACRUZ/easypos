@@ -4,6 +4,7 @@ import { Icon } from '../icons.jsx';
 import { useToast } from '../App.jsx';
 import { PageHeader, Modal, Button, EmptyState } from '../components/ui/index.jsx';
 import { descargarPlantillaProductos, exportarProductosExcel, leerPlantillaProductos } from '../productosExcel.js';
+import { MARCA } from '../marca.js';
 
 export default function Productos() {
   const [productos, setProductos] = useState([]);
@@ -170,7 +171,7 @@ export default function Productos() {
               Exportar Excel
             </Button>
             <input ref={archivoImportar} type="file" accept=".xlsx" hidden onChange={importarExcel} />
-            <Button variant="secondary" onClick={() => setModalSiesaAbierto(true)}>Sincronizar Siesa</Button>
+            {MARCA.siesa && <Button variant="secondary" onClick={() => setModalSiesaAbierto(true)}>Sincronizar Siesa</Button>}
             <Button variant="primary" icon="add" onClick={abrirNuevo} title="Nuevo producto" />
           </>
         )}

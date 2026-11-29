@@ -9,6 +9,7 @@ import { LoadingState } from '../components/ui/index.jsx';
 import { fechaHoraColombia, notaMovimientos, columnasMovimientos, filaMovimiento } from '../reporteMovimientosCaja.js';
 import { notaRecogidas, columnasRecogidas, filaRecogida, totalesRecogidas } from '../reporteRecogidasCaja.js';
 import DocumentosCaja, { columnasDocumentosCaja, filaDocumentoCaja } from '../components/DocumentosCaja.jsx';
+import { MARCA } from '../marca.js';
 
 const ACCIONES_HISTORIAL = {
   CREAR: 'Pedido creado', AGREGAR_PRODUCTO: 'Producto agregado', CAMBIAR_CANTIDAD: 'Cantidad modificada',
@@ -614,7 +615,7 @@ export default function Reportes() {
     const ultima = columnas.length - 1;
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'Asados Santacruz';
+    wb.creator = MARCA.nombre;
     wb.created = new Date();
     const ws = wb.addWorksheet(actual?.nombre?.slice(0, 31) || 'Reporte', {
       views: [{ state: 'frozen', ySplit: 5 }],
@@ -626,7 +627,7 @@ export default function Reportes() {
     // Título POS
     ws.mergeCells(`A1:${lastCol}1`);
     const cMarca = ws.getCell('A1');
-    cMarca.value = 'ASADOS SANTACRUZ';
+    cMarca.value = MARCA.nombreMayusculas;
     cMarca.font = { name: 'Calibri', size: 20, bold: true, color: { argb: 'FFE13626' } };
     cMarca.alignment = { vertical: 'middle' };
     ws.getRow(1).height = 28;
@@ -733,13 +734,13 @@ export default function Reportes() {
       .pie { margin-top: 18px; color: #888; font-size: 11px; text-align: center; }
     </style></head><body>
       <div class="head">
-        <img class="marca-logo" src="${window.location.origin}/logo-oscuro.png" alt="Asados Santacruz">
+        <img class="marca-logo" src="${window.location.origin}/logo-oscuro.png" alt="${MARCA.nombre}">
         <h1>${actual?.nombre || 'Reporte'}</h1>
         <div class="sub">Rango: ${rangoTexto.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))} · Generado: ${fechaHoraColombia(new Date())}</div>
       </div>
       <table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>
       ${notaExportacion ? `<p class="sub">${notaExportacion}</p>` : ''}
-      <div class="pie">Asados Santacruz · Reporte de ventas</div>
+      <div class="pie">${MARCA.nombre} ? · Reporte de ventas</div>
     </body></html>`;
     const win = abrirVentanaVacia(900, 700);
     if (!win) return notify('Permite las ventanas emergentes para exportar', 'err');

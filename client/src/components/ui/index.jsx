@@ -3,6 +3,7 @@
 // Uso: import { Button, PageHeader, EmptyState, Badge } from '../components/ui';
 import { useEffect } from 'react';
 import { Icon } from '../../icons.jsx';
+import { MARCA } from '../../marca.js';
 
 // Props (onMouseDown/onClick) para el overlay de un modal "a mano" (no el componente <Modal>):
 // solo cierra si el mousedown Y el click empezaron en el overlay, para que seleccionar/copiar
@@ -14,12 +15,12 @@ export function overlayCierre(onClose) {
   };
 }
 
-/* ---------- Logo (Asados Santacruz, cambia según tema) ---------- */
+/* ---------- Logo de la marca (cambia según tema) ---------- */
 export function Logo({ height = 34, className = '' }) {
   return (
-    <span className={`brand-logo ${className}`.trim()} aria-label="Asados Santacruz">
-      <img src="/logo-oscuro.png" alt="Asados Santacruz" className="logo-black" style={{ height }} />
-      <img src="/logo-claro.png" alt="Asados Santacruz" className="logo-cream" style={{ height }} />
+    <span className={`brand-logo ${className}`.trim()} aria-label={MARCA.nombre}>
+      <img src="/logo-oscuro.png" alt={MARCA.nombre} className="logo-black" style={{ height }} />
+      <img src="/logo-claro.png" alt={MARCA.nombre} className="logo-cream" style={{ height }} />
     </span>
   );
 }

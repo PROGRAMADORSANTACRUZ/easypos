@@ -109,6 +109,54 @@ export async function prepararBaseLocal(url, { nombre = 'CAJA LOCAL', log = cons
   } finally {
     await prisma.$disconnect();
   }
+
+  const datos = await conectar(url);
+  try {
+    await cargarDatosIniciales(datos, { log });
+  } finally {
+    await datos.end();
+  }
+}
+
+// Datos que en la nube cargaron migraciones (no salen en el esquema completo de una base nueva):
+// catalogo de paises/departamentos/municipios (obligatorio para crear clientes), cuentas de gasto
+// de caja (egresos), la mesa fantasma 00 y el rol COCINA. Cada uno se carga una sola vez por base.
+const DATOS_INICIALES = [
+  { migracion: '20261012101000_importar_catalogo_siesa', soloSiVacia: 'PaisesSiesa' },
+  { migracion: '20261002150000_cuentas_gasto_caja', soloSiVacia: 'CuentasContables' },
+  { migracion: '20261106220000_mesa00_solicitudes' },
+  { migracion: '20261124120000_rol_cocina' },
+];
+
+export async function cargarDatosIniciales(cliente, { log = console.log } = {}) {
+  const { sentenciasSql } = await import('../src/esquemaRequerido.js');
+  for (const { migracion, soloSiVacia } of DATOS_INICIALES) {
+    const marca = `datos:${migracion}`;
+    const { rowCount: hecho } = await cliente.query('SELECT 1 FROM "_MigracionesLocales" WHERE "Nombre" = $1', [marca]);
+    if (hecho) continue;
+    const archivo = path.join(carpetaMigraciones, migracion, 'migration.sql');
+    if (!fs.existsSync(archivo)) continue;
+    let aplicar = true;
+    if (soloSiVacia) {
+      const { rows } = await cliente.query(`SELECT count(*)::int AS n FROM "${soloSiVacia}"`);
+      aplicar = rows[0].n === 0;
+    }
+    await cliente.query('BEGIN');
+    try {
+      if (aplicar) {
+        // Solo los INSERT: las tablas y columnas ya existen por el esquema completo.
+        for (const sentencia of sentenciasSql(fs.readFileSync(archivo, 'utf8'))) {
+          if (/^INSERT\s/i.test(sentencia)) await cliente.query(sentencia);
+        }
+      }
+      await cliente.query('INSERT INTO "_MigracionesLocales" ("Nombre") VALUES ($1) ON CONFLICT DO NOTHING', [marca]);
+      await cliente.query('COMMIT');
+      if (aplicar) log(`Datos iniciales cargados: ${migracion}`);
+    } catch (error) {
+      await cliente.query('ROLLBACK');
+      throw new Error(`No se pudieron cargar los datos iniciales ${migracion}: ${error.message}`);
+    }
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

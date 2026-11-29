@@ -154,7 +154,7 @@ img, svg, video, canvas { max-width: 100%; }
   letter-spacing: .5px;
 }
 
-/* Logo Asados Santacruz: intercambia versión negra/crema según el tema */
+/* Logo de la marca: intercambia versión negra/crema según el tema */
 .brand-logo { display: inline-flex; align-items: center; }
 .brand-logo img { width: auto; object-fit: contain; }
 .brand-logo img.logo-cream { display: none; }

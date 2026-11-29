@@ -13,7 +13,8 @@
     "prepare:desktop": "npm run build:branding && npm run build:client && npm run copy:client && npm run prepare:server",
     "prepare:server": "node preparar-servidor.js",
     "pack": "npm run prepare:desktop && electron-builder --dir",
-    "dist": "npm run prepare:desktop && electron-builder --win"
+    "dist": "npm run prepare:desktop && electron-builder --win",
+    "dist:generico": "node build-generico.js"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -36,6 +37,8 @@
       "updater.js",
       "bascula.js",
       "modoLocal.js",
+      "marca.js",
+      "marca-edicion.json",
       "build/icon.ico",
       "web/**"
     ],

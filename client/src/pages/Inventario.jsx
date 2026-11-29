@@ -5,6 +5,7 @@ import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../App.jsx';
 import { PageHeader, Modal, Button, EmptyState } from '../components/ui/index.jsx';
+import { MARCA } from '../marca.js';
 
 const vacio = { codigo: '', nombre: '', unidad: 'U', stock: 0, stockMinimo: 0, costo: 0 };
 
@@ -30,7 +31,7 @@ async function exportarExcel(items, notify) {
   const ultima = columnas.length - 1;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Asados Santacruz';
+  wb.creator = MARCA.nombre;
   wb.created = new Date();
   const ws = wb.addWorksheet('Inventario actual', { views: [{ state: 'frozen', ySplit: 5 }] });
 
@@ -39,7 +40,7 @@ async function exportarExcel(items, notify) {
 
   ws.mergeCells(`A1:${lastCol}1`);
   const cMarca = ws.getCell('A1');
-  cMarca.value = 'ASADOS SANTACRUZ';
+  cMarca.value = MARCA.nombreMayusculas;
   cMarca.font = { name: 'Calibri', size: 20, bold: true, color: { argb: 'FFE13626' } };
   cMarca.alignment = { vertical: 'middle' };
   ws.getRow(1).height = 28;
@@ -137,12 +138,12 @@ function exportarPDF(items, notify) {
     .pie { margin-top: 18px; color: #888; font-size: 11px; text-align: center; }
   </style></head><body>
     <div class="head">
-      <img class="marca-logo" src="${window.location.origin}/logo-oscuro.png" alt="Asados Santacruz">
+      <img class="marca-logo" src="${window.location.origin}/logo-oscuro.png" alt="${MARCA.nombre}">
       <h1>Inventario actual</h1>
       <div class="sub">Generado: ${new Date().toLocaleString('es-CO')}</div>
     </div>
     <table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>
-    <div class="pie">Asados Santacruz · Reporte de inventario</div>
+    <div class="pie">${MARCA.nombre} ? · Reporte de inventario</div>
   </body></html>`;
   const win = abrirVentanaVacia(900, 700);
   if (!win) return notify('Permite las ventanas emergentes para exportar', 'err');
@@ -268,9 +269,9 @@ export default function Inventario() {
         subtitle="Insumos que consumen los productos (kits). El stock baja al facturar."
         actions={(
           <>
-            <Button variant="secondary" icon="reload" onClick={actualizarDesdeSiesa} loading={actualizandoSiesa}>
+            {MARCA.siesa && <Button variant="secondary" icon="reload" onClick={actualizarDesdeSiesa} loading={actualizandoSiesa}>
               Actualizar Siesa
-            </Button>
+            </Button>}
             <button className="btn-export btn-export-xls" title="Exportar inventario a Excel" onClick={() => exportarExcel(items, notify)}>
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path fill="currentColor" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z"/><path fill="#fff" d="m8.5 12 1.6 2.4L11.7 12h1.6l-2.4 3.4 2.5 3.6h-1.7l-1.7-2.6-1.7 2.6H6.6l2.5-3.6L6.8 12h1.7Z"/></svg>
               Excel

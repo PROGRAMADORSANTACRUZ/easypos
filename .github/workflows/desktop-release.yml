@@ -76,3 +76,17 @@ jobs:
         working-directory: desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Edicion generica (POS sin marca Santacruz): mismo release, su propio generico.yml para actualizarse.
+      - name: Compilar la edicion generica
+        run: node build-generico.js --version ${{ steps.version.outputs.version }}
+        working-directory: desktop
+
+      - name: Subir la edicion generica al release
+        shell: pwsh
+        working-directory: desktop/release-generico
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          gh release upload "v$version" "POS-Instalador-$version.exe" "POS-Instalador-$version.exe.blockmap" generico.yml --repo "${{ github.repository }}" --clobber

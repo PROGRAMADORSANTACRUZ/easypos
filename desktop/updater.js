@@ -3,9 +3,14 @@
 // para no cortar una venta, el usuario decide si reinicia ya o al cerrar la app.
 const REVISION_CADA_MS = 4 * 60 * 60 * 1000;
 
-function iniciarActualizaciones({ autoUpdater, dialog, getWindow, log = console }) {
+function iniciarActualizaciones({ autoUpdater, dialog, getWindow, log = console, canal = 'latest' }) {
   let descargada = false;
 
+  // Cada edicion (Santacruz / generica) lee su propio <canal>.yml del mismo release.
+  if (canal && canal !== 'latest') {
+    autoUpdater.channel = canal;
+    autoUpdater.allowDowngrade = false;
+  }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = log;

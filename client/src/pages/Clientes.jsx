@@ -5,6 +5,7 @@ import { DOCUMENTOS_GENERICOS, MAX_DOCUMENTO, soloDigitos } from '../documento.j
 import { Icon } from '../icons.jsx';
 import { useToast } from '../App.jsx';
 import { PageHeader, Modal, Button, TableSkeleton, EmptyState } from '../components/ui/index.jsx';
+import { MARCA } from '../marca.js';
 
 // Combo con busqueda para catalogos de Siesa: se escribe directamente en el campo y la lista se dibuja fija sobre
 // la pantalla (no queda cortada por el scroll del modal) y se abre hacia arriba si abajo no hay espacio.
@@ -142,17 +143,17 @@ function EditorSucursalCliente({ sucursal, paises, onChange, onRemove }) {
         <div className="field"><label>Correo</label><input type="email" value={sucursal.email || ''} onChange={(e) => onChange('email', e.target.value)} /></div>
         <div className="field"><label>Dirección</label><input value={sucursal.direccion || ''} onChange={(e) => onChange('direccion', e.target.value.toUpperCase())} /></div>
         <div className="field"><label>Barrio</label><input value={sucursal.barrio || ''} onChange={(e) => onChange('barrio', e.target.value.toUpperCase())} /></div>
-        <div className="field"><label>País Siesa</label>
+        <div className="field"><label>País{MARCA.siesa ? ' Siesa' : ''}</label>
           <select value={paisCodigo} onChange={(e) => { setPaisCodigo(e.target.value); setDepartamentoCodigo(''); onChange('municipioSiesaCodigo', ''); onChange('ciudad', ''); }}>
             <option value="">Seleccionar país…</option>
             {paises.map((pais) => <option key={pais.codigo} value={pais.codigo}>{pais.codigo} · {pais.nombre}</option>)}
           </select>
         </div>
-        <div className="field"><label>Departamento Siesa</label>
+        <div className="field"><label>Departamento{MARCA.siesa ? ' Siesa' : ''}</label>
           <BuscadorUbicacionSiesa items={departamentos} value={departamentoCodigo} placeholder="Seleccionar departamento…" placeholderBusqueda="Buscar departamento…" deshabilitado={!paisCodigo}
             onChange={(codigo) => { setDepartamentoCodigo(codigo); onChange('municipioSiesaCodigo', ''); onChange('ciudad', ''); }} />
         </div>
-        <div className="field"><label>Municipio Siesa</label>
+        <div className="field"><label>Municipio{MARCA.siesa ? ' Siesa' : ''}</label>
           <BuscadorUbicacionSiesa items={ciudades} value={sucursal.municipioSiesaCodigo || ''} placeholder="Seleccionar municipio…" placeholderBusqueda="Buscar municipio…" deshabilitado={!departamentoCodigo}
             onChange={(codigo) => { const ciudad = ciudades.find((item) => item.codigo === codigo); onChange('municipioSiesaCodigo', codigo); onChange('ciudad', ciudad?.nombre || ''); }} />
         </div>
@@ -420,7 +421,7 @@ export default function Clientes() {
     setGuardando(true);
     try {
       let siesa = null;
-      if (!DOCUMENTOS_GENERICOS.has(documento)) {
+      if (MARCA.siesa && !DOCUMENTOS_GENERICOS.has(documento)) {
         try {
           siesa = await api.post('/clientes/siesa/consultar', datosCliente());
         } catch (err) {
@@ -533,7 +534,7 @@ export default function Clientes() {
                   </td>
                   <td>
                     <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
-                      <button className="btn btn-sm" title="Enviar o actualizar en Siesa" onClick={() => enviarASiesa(c)}>Siesa</button>
+                      {MARCA.siesa && <button className="btn btn-sm" title="Enviar o actualizar en Siesa" onClick={() => enviarASiesa(c)}>Siesa</button>}
                       <button className="btn btn-sm" title="Editar" onClick={() => empezarEdicion(c)}><Icon name="edit" size={16} /></button>
                       <button className="btn btn-red btn-sm" title="Eliminar" onClick={() => eliminar(c)}><Icon name="delete" size={16} /></button>
                     </div>
@@ -576,11 +577,11 @@ export default function Clientes() {
                 <input
                   value={form.numeroDocumento}
                   onChange={(e) => setForm({ ...form, numeroDocumento: soloDigitos(e.target.value) })}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); buscarEnSiesa(); } }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (MARCA.siesa) buscarEnSiesa(); } }}
                   inputMode="numeric"
                   maxLength={MAX_DOCUMENTO}
                   disabled={buscandoSiesa}
-                  placeholder="Solo números · Enter para buscar en Siesa"
+                  placeholder={MARCA.siesa ? 'Solo números · Enter para buscar en Siesa' : 'Solo números'}
                 />
               </div>
               {form.tipoCliente === 'JURIDICA' ? (

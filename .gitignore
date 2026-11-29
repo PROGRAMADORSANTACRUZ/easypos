@@ -7,3 +7,8 @@ desktop/server-dist
 *.log
 .DS_Store
 ~$*
+client/dist-generico
+desktop/release-generico
+desktop/build-generico
+desktop/marca-edicion.json
+desktop/electron-builder.generico.json

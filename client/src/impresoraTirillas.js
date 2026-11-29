@@ -1,6 +1,7 @@
 // Impresora termica de red para las tirillas en la APK (prefactura, factura, cierres...).
 // Se configura en cada celular y la APK imprime directo por IP, sin RawBT.
 import { llamarNativo } from './movil.js';
+import { MARCA } from './marca.js';
 
 const CLAVE = 'pos.impresoraTirillas';
 // Puntos por linea a 203 ppp segun el ancho del papel
@@ -127,5 +128,5 @@ export function imprimirTirillaEnRed(html, config) {
 export const TIRILLA_PRUEBA = `<!doctype html><html><head><style>
 @page { size: 80mm auto; margin: 0; } body { width: 80mm; margin: 0; font-family: sans-serif; text-align: center; }
 h1 { font-size: 22px; margin: 8px 0; } p { font-size: 14px; margin: 4px 0; }
-</style></head><body><h1>POS Santacruz</h1><p>Prueba de impresora</p><p>${'='.repeat(32)}</p>
+</style></head><body><h1>${MARCA.nombre}</h1><p>Prueba de impresora</p><p>${'='.repeat(32)}</p>
 <p>Si lees esto, la tirilla sale directo desde la APK.</p></body></html>`;

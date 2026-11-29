@@ -156,7 +156,8 @@ test('packaged window has only native overlay controls and the POS icon', async 
           ipcMain: { handle() {} },
         };
       }
-      if (name === './modoLocal.js') return { leerModo: () => 'nube' };
+      if (name === './modoLocal.js') return { leerModo: () => 'nube', leerServidorNube: () => '' };
+      if (name === './marca.js') return require('../marca.js');
       if (name === './static-server.js') {
         return { crearServidorEstatico: async (options) => { serverOptions = options; return { close() {} }; } };
       }
@@ -227,7 +228,7 @@ test('release config publishes installers to GitHub for the updater', () => {
 });
 
 test('el modo elegido al instalar gana en cada reinstalacion y las actualizaciones lo conservan', (t) => {
-  const { leerModo, ARCHIVO_INSTALADOR } = require('../modoLocal.js');
+  const { leerModo, leerServidorNube, ARCHIVO_INSTALADOR } = require('../modoLocal.js');
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-modo-'));
   t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
   const userData = path.join(raiz, 'userData');
@@ -248,6 +249,24 @@ test('el modo elegido al instalar gana en cada reinstalacion y las actualizacion
   fs.writeFileSync(instalador, 'nube');
   fs.utimesSync(instalador, new Date(), new Date(Date.now() + 5000));
   assert.equal(leerModo({ userData, resourcesDir }), 'nube');
+  assert.equal(leerServidorNube({ userData }), '');
+
+  // Edicion generica: la segunda linea trae el servidor del cliente.
+  fs.writeFileSync(instalador, 'nube\r\npos.miempresa.com/');
+  fs.utimesSync(instalador, new Date(), new Date(Date.now() + 10000));
+  assert.equal(leerModo({ userData, resourcesDir }), 'nube');
+  assert.equal(leerServidorNube({ userData }), 'https://pos.miempresa.com');
+});
+
+test('la edicion generica lee su propio canal de actualizaciones', () => {
+  const { iniciarActualizaciones } = require('../updater.js');
+  const autoUpdater = { on() {}, checkForUpdates: async () => {} };
+  iniciarActualizaciones({ autoUpdater, dialog: {}, getWindow: () => null, log: { error() {} }, canal: 'generico' });
+  assert.equal(autoUpdater.channel, 'generico');
+  assert.equal(autoUpdater.allowDowngrade, false);
+  const santacruz = { on() {}, checkForUpdates: async () => {} };
+  iniciarActualizaciones({ autoUpdater: santacruz, dialog: {}, getWindow: () => null, log: { error() {} } });
+  assert.equal(santacruz.channel, undefined);
 });
 
 test('local desktop routes API through the window origin to preserve session cookies', async () => {
@@ -280,7 +299,8 @@ test('local desktop routes API through the window origin to preserve session coo
         Menu: { setApplicationMenu: () => {} },
         ipcMain: { handle() {} },
       };
-      if (name === './modoLocal.js') return { leerModo: () => 'nube' };
+      if (name === './modoLocal.js') return { leerModo: () => 'nube', leerServidorNube: () => '' };
+      if (name === './marca.js') return require('../marca.js');
       if (name === './static-server.js') {
         return { crearServidorEstatico: async (options) => { serverOptions = options; return { close() {} }; } };
       }

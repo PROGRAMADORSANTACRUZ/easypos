@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import ReservaPublica from './pages/ReservaPublica.jsx';
 import './styles.css';
+import { MARCA } from './marca.js';
+
+document.title = MARCA.titulo;
 
 const esReservaPublica = /^\/reservar(\/|$)/.test(window.location.pathname);
 

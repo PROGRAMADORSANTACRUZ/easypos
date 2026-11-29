@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MARCA } from '../marca.js';
 
 // Pagina publica de reservas: /reservar/<restaurante>. No requiere sesion; el restaurante viaja en x-tenant-id.
 const BASE = (typeof window !== 'undefined' && window.POS_API_URL) || '/api';
@@ -102,7 +103,7 @@ export default function ReservaPublica() {
   const [documento, setDocumento] = useState(''); // terminos | privacidad
 
   useEffect(() => {
-    document.title = 'Reservas · Asados Santacruz';
+    document.title = `Reservas · ${MARCA.nombre}`;
     apiPublica('/info').then((datos) => {
       setInfo(datos);
       if (datos.restaurante && datos.restaurante !== 'Restaurante') document.title = `Reservas · ${datos.restaurante}`;
@@ -174,7 +175,7 @@ export default function ReservaPublica() {
   };
 
   const mesasOrdenadas = useMemo(() => [...mesas].sort((a, b) => a.numero - b.numero), [mesas]);
-  const nombreRestaurante = info?.restaurante && info.restaurante !== 'Restaurante' ? info.restaurante : 'Asados Santacruz';
+  const nombreRestaurante = info?.restaurante && info.restaurante !== 'Restaurante' ? info.restaurante : MARCA.nombre;
 
   const erroresCliente = {
     nombre: cliente.nombre.trim().length < 3 ? 'Escribe tu nombre completo' : '',

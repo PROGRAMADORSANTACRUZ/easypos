@@ -3,6 +3,7 @@ import { api, money } from '../api.js';
 import { useAuth, useToast } from '../App.jsx';
 import { Button, PageHeader, Badge, EmptyState } from '../components/ui/index.jsx';
 import { lineasParaDevolver, medioDistinto, totalADevolver } from '../devoluciones.js';
+import { MARCA } from '../marca.js';
 
 const puede = (user, codigo) => user?.__dev === true || (user?.permisos || []).includes(codigo);
 const fecha = (valor) => (valor ? new Date(valor).toLocaleString('es-CO', { timeZone: 'America/Bogota' }) : '—');
@@ -96,7 +97,7 @@ export default function Devoluciones() {
 
   return (
     <div>
-      <PageHeader title="Devoluciones" subtitle="Devolución total o parcial de una factura. Reintegra el inventario y se envía a Siesa como 1NE." />
+      <PageHeader title="Devoluciones" subtitle={`Devolución total o parcial de una factura. Reintegra el inventario${MARCA.siesa ? ' y se envía a Siesa como 1NE' : ''}.`} />
 
       {puedeCrear && (
         <div className="card" style={{ marginBottom: 16 }}>
@@ -217,7 +218,7 @@ export default function Devoluciones() {
         ) : (
           <table>
             <thead>
-              <tr><th>Documento</th><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Medio</th><th style={{ textAlign: 'right' }}>Total</th><th>Siesa</th></tr>
+              <tr><th>Documento</th><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Medio</th><th style={{ textAlign: 'right' }}>Total</th>{MARCA.siesa && <th>Siesa</th>}</tr>
             </thead>
             <tbody>
               {historial.map((d) => {
@@ -231,7 +232,7 @@ export default function Devoluciones() {
                     <td className="mini">{d.detalle.map((l) => `${l.cantidad} ${l.productoNombre}`).join(', ')}</td>
                     <td>{d.formaPago}</td>
                     <td style={{ textAlign: 'right' }}>{money(d.total)}</td>
-                    <td title={d.siesa?.mensaje || ''}><Badge status={color}>{texto}</Badge></td>
+                    {MARCA.siesa && <td title={d.siesa?.mensaje || ''}><Badge status={color}>{texto}</Badge></td>}
                   </tr>
                 );
               })}

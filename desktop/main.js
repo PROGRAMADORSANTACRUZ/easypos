@@ -12,11 +12,12 @@ const { crearServidorEstatico } = require('./static-server.js');
 const { iniciarActualizaciones } = require('./updater.js');
 const fs = require('node:fs');
 const { Bascula, PERFILES } = require('./bascula.js');
-const { leerModo, PostgresLocal, prepararBaseLocal, respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, primerPuertoLibre } = require('./modoLocal.js');
+const { leerModo, leerServidorNube, PostgresLocal, prepararBaseLocal, respaldar, ultimoRespaldo, restaurarRespaldo, fechaDeRespaldo, primerPuertoLibre } = require('./modoLocal.js');
+const { MARCA } = require('./marca.js');
 
 const API_PORT = process.env.PORT || 4010;
 let API_ORIGIN = app.isPackaged
-  ? (process.env.POS_API_URL || 'https://pos.grupo-santacruz.com').replace(/\/+$/, '')
+  ? (process.env.POS_API_URL || MARCA.apiUrl || '').replace(/\/+$/, '')
   : `http://localhost:${API_PORT}`;
 const CLIENT_PORT = process.env.CLIENT_PORT || 4011;
 const CLIENT_URL = `http://127.0.0.1:${CLIENT_PORT}`;
@@ -241,6 +242,7 @@ async function iniciarModoLocal() {
   API_ORIGIN = `http://127.0.0.1:${puertoApi}`;
   startServer({
     DATABASE_URL: postgresLocal.url, JWT_SECRET: postgresLocal.config.jwtSecret, ELECTRON_RUN_AS_NODE: '1', PORT: String(puertoApi),
+    MARCA_NOMBRE: MARCA.nombreNegocio,
   });
   programarRespaldos();
 }
@@ -366,12 +368,22 @@ app.whenReady().then(async () => {
   }
   app.on('second-instance', atenderSegundaApertura);
   Menu.setApplicationMenu(null);
-  app.setAppUserModelId('com.gruposantacruz.pos');
+  app.setAppUserModelId(MARCA.appUserModelId);
   registrarCanalesCajon();
   registrarCanalesBascula();
   const modo = process.env.POS_MODO
     || leerModo({ userData: app.getPath('userData'), resourcesDir: app.isPackaged ? process.resourcesPath : null });
   let conServidorPropio = !app.isPackaged;
+  if (modo !== 'local' && app.isPackaged && !process.env.POS_API_URL) {
+    // Edicion generica: cada cliente usa su propio servidor, elegido al instalar.
+    const servidor = leerServidorNube({ userData: app.getPath('userData') });
+    if (servidor) API_ORIGIN = servidor;
+    if (!API_ORIGIN) {
+      dialog.showErrorBox('POS', 'No hay un servidor en la nube configurado.\n\nVuelve a instalar el POS y escribe la dirección del servidor, o elige la base de datos LOCAL.');
+      app.exit(1);
+      return;
+    }
+  }
   if (modo === 'local') {
     try {
       await iniciarModoLocal();
@@ -404,7 +416,7 @@ app.whenReady().then(async () => {
 
   if (app.isPackaged) {
     const { autoUpdater } = require('electron-updater');
-    iniciarActualizaciones({ autoUpdater, dialog, getWindow: () => mainWindow });
+    iniciarActualizaciones({ autoUpdater, dialog, getWindow: () => mainWindow, canal: MARCA.canal });
   }
 
   app.on('activate', () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, setTenantActual } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { estadoHuella, activarHuella, leerHuella, quitarHuella, motivoHuella } from '../huella.js';
+import { MARCA, ES_GENERICO } from '../marca.js';
 
 export default function Login({ onLogin }) {
   const [restaurantes, setRestaurantes] = useState([]);
@@ -111,7 +112,7 @@ export default function Login({ onLogin }) {
       <aside className="login-hero">
         <div className="login-hero__overlay" />
         <div className="login-hero__content">
-          <img src="/logo-claro.png" alt="Asados Santacruz" className="login-hero__logo" />
+          <img src="/logo-claro.png" alt={MARCA.nombre} className="login-hero__logo" />
           <h2 className="login-hero__tagline">Sistema de punto de venta</h2>
           <p className="login-hero__text">Gestiona pedidos, mesas, facturación y caja en un solo lugar.</p>
         </div>
@@ -120,7 +121,7 @@ export default function Login({ onLogin }) {
       <main className="login-form-side">
         <form className="login-form" onSubmit={enviar}>
           <div className="login-form__head">
-            <span className="login-form__eyebrow">Asados Santacruz</span>
+            {!ES_GENERICO && <span className="login-form__eyebrow">{MARCA.nombre}</span>}
             <h1 className="login-form__title">POS</h1>
             <p className="login-form__subtitle">Inicia sesión para continuar</p>
           </div>
