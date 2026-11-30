@@ -3,6 +3,7 @@
 // El envio a Siesa lo hace el programador o el agente (siesaProgramador.js), igual que las ventas.
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
+import { rangoDiasColombia } from '../fechaColombia.js';
 import { auditar } from '../auditoria.js';
 import { filtroParesCentros } from '../centrosUsuario.js';
 import { reservarNumeroDocumento } from '../numeracionDocumentos.js';
@@ -89,10 +90,11 @@ router.get('/facturas/:origen/:id', wrap(async (req, res) => {
 }));
 
 router.get('/', wrap(async (req, res) => {
+  const createdAt = rangoDiasColombia(req.query.desde, req.query.hasta);
   const devoluciones = await prisma.devolucion.findMany({
-    where: { AND: [filtroCentros(req.usuario)] },
+    where: { AND: [filtroCentros(req.usuario)], ...(createdAt && { createdAt }) },
     orderBy: { createdAt: 'desc' },
-    take: 100,
+    take: createdAt ? 1000 : 100,
     include: { detalle: { select: { productoNombre: true, cantidad: true, unidad: true } } },
   });
   const logs = devoluciones.length ? await prisma.logIntegracion.findMany({

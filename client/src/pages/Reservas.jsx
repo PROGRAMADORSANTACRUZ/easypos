@@ -92,7 +92,7 @@ export default function Reservas() {
       {cargando ? <LoadingState label="Cargando reservas..." /> : reservas.length === 0 ? (
         <EmptyState icon="mesas" title="Sin reservas" description="No hay reservas para los filtros seleccionados." />
       ) : (
-        <div className="card crud-table-scroll" role="region" aria-label="Tabla de reservas" tabIndex={0}>
+        <div className="card crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de reservas" tabIndex={0}>
           <table>
             <thead><tr><th>Fecha</th><th>Hora</th><th>Mesa</th><th>Cliente</th><th>Contacto</th><th>Personas</th><th>Comentarios</th><th>Estado</th><th></th></tr></thead>
             <tbody>{reservas.map((r) => {

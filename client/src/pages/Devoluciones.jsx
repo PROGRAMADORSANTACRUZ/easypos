@@ -26,9 +26,16 @@ export default function Devoluciones() {
   const [buscando, setBuscando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [historial, setHistorial] = useState([]);
+  const [fechasHistorial, setFechasHistorial] = useState({ desde: '', hasta: '' });
 
-  const cargarHistorial = () => api.get('/devoluciones').then(setHistorial).catch((e) => notify(e.message, 'err'));
-  useEffect(() => { cargarHistorial(); }, []);
+  const cargarHistorial = () => {
+    const qs = new URLSearchParams();
+    if (fechasHistorial.desde) qs.set('desde', fechasHistorial.desde);
+    if (fechasHistorial.hasta) qs.set('hasta', fechasHistorial.hasta);
+    const q = qs.toString();
+    return api.get(`/devoluciones${q ? `?${q}` : ''}`).then(setHistorial).catch((e) => notify(e.message, 'err'));
+  };
+  useEffect(() => { cargarHistorial(); }, [fechasHistorial]);
 
   const lineas = useMemo(() => lineasParaDevolver(factura?.lineas || [], cantidades), [factura, cantidades]);
   const total = totalADevolver(lineas);
@@ -211,11 +218,27 @@ export default function Devoluciones() {
         </div>
       )}
 
-      <div className="card crud-table-scroll">
-        <h3 style={{ marginTop: 0 }}>Últimas devoluciones</h3>
+      <div className="card">
+        <div className="row between" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>{fechasHistorial.desde || fechasHistorial.hasta ? 'Devoluciones del rango' : 'Últimas devoluciones'}</h3>
+          <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="dev-desde">Desde</label>
+              <input id="dev-desde" type="date" value={fechasHistorial.desde} max={fechasHistorial.hasta || undefined} onChange={(e) => setFechasHistorial((f) => ({ ...f, desde: e.target.value }))} />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="dev-hasta">Hasta</label>
+              <input id="dev-hasta" type="date" value={fechasHistorial.hasta} min={fechasHistorial.desde || undefined} onChange={(e) => setFechasHistorial((f) => ({ ...f, hasta: e.target.value }))} />
+            </div>
+            {(fechasHistorial.desde || fechasHistorial.hasta) && (
+              <button type="button" className="btn btn-sm" onClick={() => setFechasHistorial({ desde: '', hasta: '' })}>Limpiar</button>
+            )}
+          </div>
+        </div>
         {historial.length === 0 ? (
           <EmptyState icon="notas_credito" title="Sin devoluciones" description="Aquí aparecen las devoluciones registradas en tus centros de operación." />
         ) : (
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Devoluciones registradas" tabIndex={0}>
           <table>
             <thead>
               <tr><th>Documento</th><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Medio</th><th style={{ textAlign: 'right' }}>Total</th>{MARCA.siesa && <th>Siesa</th>}</tr>
@@ -238,6 +261,7 @@ export default function Devoluciones() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

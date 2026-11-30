@@ -203,7 +203,8 @@ export default function NotasCredito() {
             description={puedeCrear ? 'Crea tu primera nota crédito con el botón “+” de arriba.' : 'Aún no hay notas crédito.'}
           />
         ) : (
-          <table>
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de notas crédito" tabIndex={0}>
+<table>
             <thead>
               <tr>
                 <th>N° nota</th><th>Factura</th><th>Motivo</th>
@@ -237,6 +238,7 @@ export default function NotasCredito() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </div>
 

@@ -1195,7 +1195,7 @@ export default function Reportes() {
               </button>
             </div>
           </div>
-          <div style={{ marginTop: 14 }}>{contenido()}</div>
+          <div className="crud-table-scroll crud-table-scroll--vertical" style={{ marginTop: 14 }} role="region" aria-label={actual?.nombre} tabIndex={0}>{contenido()}</div>
         </div>
       </div>
     </div>

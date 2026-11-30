@@ -17,6 +17,19 @@ export function finDiaColombia(dia) {
   return new Date(inicioDiaColombia(dia).getTime() + MS_DIA);
 }
 
+// Filtro Prisma { gte, lt } para ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD (dias de Colombia). Ambos son opcionales:
+// sin ninguno devuelve undefined (no filtra). Fechas mal escritas o desde > hasta lanzan un error 400.
+export function rangoDiasColombia(desde, hasta) {
+  const valido = (dia) => typeof dia === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dia) && diaColombia(inicioDiaColombia(dia)) === dia;
+  const d = desde ? String(desde) : '';
+  const h = hasta ? String(hasta) : '';
+  if ((d && !valido(d)) || (h && !valido(h)) || (d && h && d > h)) {
+    throw Object.assign(new Error('Selecciona un rango de fechas válido'), { status: 400 });
+  }
+  if (!d && !h) return undefined;
+  return { ...(d && { gte: inicioDiaColombia(d) }), ...(h && { lt: finDiaColombia(h) }) };
+}
+
 // Fecha y hora de Colombia para tickets (ej. 26/11/2026 2:36 p. m.). Se arma por partes para no depender
 // del idioma instalado en el servidor, que sin datos de es-CO imprime formato y hora de EE. UU.
 const formatoFechaHora = new Intl.DateTimeFormat('en-US', {

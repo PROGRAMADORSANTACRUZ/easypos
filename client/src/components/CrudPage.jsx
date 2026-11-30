@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, money } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { useAuth, useToast } from '../App.jsx';
@@ -32,11 +32,16 @@ export default function CrudPage({ cfg }) {
   const [cargando, setCargando] = useState(true);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [fechas, setFechas] = useState({ desde: '', hasta: '' });
 
   const cargar = async () => {
     try {
+      const qs = new URLSearchParams();
+      if (cfg.filtroFechas && fechas.desde) qs.set('desde', fechas.desde);
+      if (cfg.filtroFechas && fechas.hasta) qs.set('hasta', fechas.hasta);
+      const q = qs.toString();
       const [lista, ...fuentes] = await Promise.all([
-        api.get(cfg.endpoint),
+        api.get(q ? `${cfg.endpoint}?${q}` : cfg.endpoint),
         ...cfg.campos.filter((c) => c.type === 'ref').map((c) => api.get(c.fuente).catch(() => [])),
       ]);
       setRows(Array.isArray(lista) ? lista : []);
@@ -51,6 +56,11 @@ export default function CrudPage({ cfg }) {
     }
   };
   useEffect(() => { cargar(); setForm(VACIO); setEditId(null); }, [cfg]);
+  const fechasIniciales = useRef(true);
+  useEffect(() => {
+    if (fechasIniciales.current) { fechasIniciales.current = false; return; }
+    if (cfg.filtroFechas) cargar();
+  }, [fechas.desde, fechas.hasta]);
 
   const set = (campo, valor) => setForm((f) => {
     const configuracion = cfg.campos.find((item) => item.name === campo);
@@ -165,6 +175,20 @@ export default function CrudPage({ cfg }) {
           <Button variant="primary" icon="add" onClick={abrirNuevo} title={`Nuevo ${cfg.singular.toLowerCase()}`} />
         )}
       />
+
+      {cfg.filtroFechas && (
+        <div className="card row" style={{ gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="crud-desde">Desde</label>
+            <input id="crud-desde" type="date" value={fechas.desde} max={fechas.hasta || undefined} onChange={(e) => setFechas((f) => ({ ...f, desde: e.target.value }))} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="crud-hasta">Hasta</label>
+            <input id="crud-hasta" type="date" value={fechas.hasta} min={fechas.desde || undefined} onChange={(e) => setFechas((f) => ({ ...f, hasta: e.target.value }))} />
+          </div>
+          {(fechas.desde || fechas.hasta) && <Button size="sm" onClick={() => setFechas({ desde: '', hasta: '' })}>Limpiar</Button>}
+        </div>
+      )}
 
       <div className={`card crud-table-scroll${cfg.scrollVertical ? ' crud-table-scroll--vertical' : ''}`} role="region" aria-label={`Tabla de ${cfg.titulo}`} tabIndex={0}>
         {cargando ? (

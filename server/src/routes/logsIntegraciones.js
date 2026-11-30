@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
+import { rangoDiasColombia } from '../fechaColombia.js';
 import { auditar } from '../auditoria.js';
 
 const router = Router();
@@ -15,10 +16,12 @@ const toDate = (v) => (v === undefined || v === null || v === '' ? undefined : n
 
 router.get('/', wrap(async (req, res) => {
   const { sistema, tipo, estado } = req.query;
+  const fecha = rangoDiasColombia(req.query.desde, req.query.hasta);
   const where = {
     ...(sistema && { sistema: String(sistema) }),
     ...(tipo && { tipo: String(tipo) }),
     ...(estado && { estado: String(estado) }),
+    ...(fecha && { fecha }),
   };
   res.json(await prisma.logIntegracion.findMany({
     where: Object.keys(where).length ? where : undefined,

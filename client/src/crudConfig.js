@@ -294,6 +294,7 @@ export const CRUD_ENTIDADES = [
       titulo: 'Logs de integraciones', singular: 'Log', modulo: 'logs_integraciones', endpoint: '/logs-integraciones',
       descripcion: 'Registro de comunicaciones con sistemas externos (DIAN, pasarelas).',
       scrollVertical: true,
+      filtroFechas: true,
       campos: [],
       columnas: [
         { label: 'Sistema', get: (r) => r.sistema },

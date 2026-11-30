@@ -13,7 +13,7 @@ const colorAccion = (a) => {
 
 export default function Auditoria() {
   const [registros, setRegistros] = useState([]);
-  const [filtro, setFiltro] = useState({ accion: '', entidad: '' });
+  const [filtro, setFiltro] = useState({ accion: '', entidad: '', desde: '', hasta: '' });
   const notify = useToast();
 
   const cargar = async () => {
@@ -21,6 +21,8 @@ export default function Auditoria() {
       const params = new URLSearchParams();
       if (filtro.accion) params.set('accion', filtro.accion);
       if (filtro.entidad) params.set('entidad', filtro.entidad);
+      if (filtro.desde) params.set('desde', filtro.desde);
+      if (filtro.hasta) params.set('hasta', filtro.hasta);
       const q = params.toString();
       const data = await api.get(`/auditoria${q ? `?${q}` : ''}`);
       setRegistros(data);
@@ -53,11 +55,20 @@ export default function Auditoria() {
               onChange={(e) => setFiltro({ ...filtro, entidad: e.target.value })}
             />
           </div>
+          <div className="field">
+            <label>Desde</label>
+            <input type="date" value={filtro.desde} max={filtro.hasta || undefined} onChange={(e) => setFiltro({ ...filtro, desde: e.target.value })} />
+          </div>
+          <div className="field">
+            <label>Hasta</label>
+            <input type="date" value={filtro.hasta} min={filtro.desde || undefined} onChange={(e) => setFiltro({ ...filtro, hasta: e.target.value })} />
+          </div>
           <div className="field" style={{ alignSelf: 'flex-end' }}>
             <button type="button" className="btn" onClick={cargar}>Actualizar</button>
           </div>
         </div>
 
+        <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Registros de auditoría" tabIndex={0}>
         <table>
           <thead>
             <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Entidad</th><th>Detalle</th><th>IP</th></tr>
@@ -76,6 +87,7 @@ export default function Auditoria() {
             {registros.length === 0 && <tr><td colSpan={6} className="empty">Sin registros.</td></tr>}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

@@ -245,7 +245,7 @@ export default function CosteoPlatos() {
 
         {vista === 'ventas' ? (
           cargandoVentas || !ventas ? <LoadingState label="Calculando costo de ventas…" /> : (
-            <div style={{ overflowX: 'auto' }}>
+            <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de costeo" tabIndex={0}>
               <div className="costeo-kpis" style={{ marginTop: 4 }}>
                 <div className="card"><span>Venta neta</span><b>{money(ventas.totales.ventaNeta)}</b></div>
                 <div className="card"><span>Costo de lo vendido</span><b>{money(ventas.totales.costoTotal)}</b></div>
@@ -270,7 +270,7 @@ export default function CosteoPlatos() {
             </div>
           )
         ) : vista === 'platos' ? (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de costeo" tabIndex={0}>
             <table className="tabla-costeo">
               <thead><tr><th className="izq">Plato</th><th className="izq">Categoría</th><th>Costo receta</th><th>Precio venta</th><th>Precio neto</th><th>Margen</th><th>% costo</th><th>Insumos sin costo</th></tr></thead>
               <tbody>
@@ -311,7 +311,7 @@ export default function CosteoPlatos() {
             </table>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de costeo" tabIndex={0}>
             <table className="tabla-costeo">
               <thead><tr><th className="izq">Referencia</th><th className="izq">Insumo</th><th>Unidad</th><th>Usado en</th><th>Costo unitario</th></tr></thead>
               <tbody>

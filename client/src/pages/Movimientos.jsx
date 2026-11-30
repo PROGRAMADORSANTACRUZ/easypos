@@ -23,6 +23,8 @@ export default function Movimientos() {
   // Filtros
   const [fBodega, setFBodega] = useState('');
   const [fTipo, setFTipo] = useState('');
+  const [fDesde, setFDesde] = useState('');
+  const [fHasta, setFHasta] = useState('');
 
   // Form
   const [bodegaId, setBodegaId] = useState('');
@@ -49,6 +51,8 @@ export default function Movimientos() {
       const qs = new URLSearchParams();
       if (fBodega) qs.set('bodegaId', fBodega);
       if (fTipo) qs.set('tipoMovimiento', fTipo);
+      if (fDesde) qs.set('desde', fDesde);
+      if (fHasta) qs.set('hasta', fHasta);
       const q = qs.toString();
       setMovimientos(await api.get(`/movimientos${q ? `?${q}` : ''}`));
     } catch (e) {
@@ -57,7 +61,7 @@ export default function Movimientos() {
   };
 
   useEffect(() => { cargarBase(); }, []);
-  useEffect(() => { cargarMovimientos(); }, [fBodega, fTipo]);
+  useEffect(() => { cargarMovimientos(); }, [fBodega, fTipo, fDesde, fHasta]);
 
   const limpiar = () => {
     setProductoId(''); setCantidad(''); setCostoUnitario(''); setDocumentoReferencia('');
@@ -123,6 +127,11 @@ export default function Movimientos() {
             <option value="">Todos los tipos</option>
             {TIPOS_FILTRO.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
+          <label className="mini" htmlFor="mov-desde">Desde</label>
+          <input id="mov-desde" type="date" value={fDesde} max={fHasta || undefined} onChange={(e) => setFDesde(e.target.value)} style={{ width: 'auto' }} />
+          <label className="mini" htmlFor="mov-hasta">Hasta</label>
+          <input id="mov-hasta" type="date" value={fHasta} min={fDesde || undefined} onChange={(e) => setFHasta(e.target.value)} style={{ width: 'auto' }} />
+          {(fDesde || fHasta) && <button type="button" className="btn btn-sm" onClick={() => { setFDesde(''); setFHasta(''); }}>Limpiar fechas</button>}
         </div>
         {movimientos.length === 0 ? (
           <EmptyState
@@ -131,6 +140,7 @@ export default function Movimientos() {
             description={puedeCrear ? 'Registra un movimiento de inventario con el botón de arriba.' : 'Aún no hay movimientos.'}
           />
         ) : (
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Movimientos de inventario" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -161,6 +171,7 @@ export default function Movimientos() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

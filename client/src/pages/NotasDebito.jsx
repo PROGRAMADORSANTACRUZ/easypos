@@ -189,7 +189,8 @@ export default function NotasDebito() {
             description={puedeCrear ? 'Crea tu primera nota débito con el botón “+” de arriba.' : 'Aún no hay notas débito.'}
           />
         ) : (
-          <table>
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de notas débito" tabIndex={0}>
+<table>
             <thead>
               <tr>
                 <th>N° nota</th><th>Factura</th><th>Motivo</th>
@@ -213,6 +214,7 @@ export default function NotasDebito() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </div>
 

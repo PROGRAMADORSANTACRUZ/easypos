@@ -164,7 +164,8 @@ export default function Compras() {
             description={puedeCrear ? 'Registra tu primera compra con el botón “+” de arriba.' : 'Aún no hay compras.'}
           />
         ) : (
-          <table>
+          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Tabla de compras" tabIndex={0}>
+<table>
             <thead>
               <tr>
                 <th>Proveedor</th><th>Insumos</th>
@@ -189,6 +190,7 @@ export default function Compras() {
               ))}
             </tbody>
           </table>
+</div>
         )}
       </div>
 

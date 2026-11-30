@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
+import { rangoDiasColombia } from '../fechaColombia.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -8,11 +9,13 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 router.get('/', wrap(async (req, res) => {
   const { accion, entidad, usuarioId } = req.query;
   const limit = Math.min(Number(req.query.limit) || 200, 1000);
+  const createdAt = rangoDiasColombia(req.query.desde, req.query.hasta);
   const registros = await prisma.auditoria.findMany({
     where: {
       ...(accion && { accion: String(accion) }),
       ...(entidad && { entidad: String(entidad) }),
       ...(usuarioId && { usuarioId: String(usuarioId) }),
+      ...(createdAt && { createdAt }),
     },
     include: { usuario: { select: { nombre: true, usuario: true } } },
     orderBy: { createdAt: 'desc' },

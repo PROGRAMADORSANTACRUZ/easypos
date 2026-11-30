@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
+import { rangoDiasColombia } from '../fechaColombia.js';
 import { auditar } from '../auditoria.js';
 
 const router = Router();
@@ -22,10 +23,12 @@ async function aplicarStock(tx, productoId, bodegaId, delta) {
 // Listar movimientos (filtros opcionales ?productoId= &bodegaId= &tipoMovimiento=)
 router.get('/', wrap(async (req, res) => {
   const { productoId, bodegaId, tipoMovimiento } = req.query;
+  const fecha = rangoDiasColombia(req.query.desde, req.query.hasta);
   const where = {
     ...(productoId && { productoId: String(productoId) }),
     ...(bodegaId && { bodegaId: String(bodegaId) }),
     ...(tipoMovimiento && { tipoMovimiento: String(tipoMovimiento) }),
+    ...(fecha && { fecha }),
   };
   const movimientos = await prisma.movimientoInventario.findMany({
     where: Object.keys(where).length ? where : undefined,
