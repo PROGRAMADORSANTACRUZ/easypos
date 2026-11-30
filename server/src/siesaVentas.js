@@ -279,7 +279,7 @@ export function intentarEnvioVentaSiesa(modelo, id, opciones) {
   return intentarEnvioSiesa(`VENTA:${id}`, () => prepararVenta(modelo, id), opciones);
 }
 
-// Prepara el plano de una devolucion (1NE). El cliente ya existe en Siesa: se creo con la factura original.
+// Prepara el plano de una devolucion (1NE). Su cliente es el de la factura original y se asegura en Siesa antes de enviarla.
 export async function prepararDevolucion(id) {
   const devolucion = await prisma.devolucion.findUnique({ where: { id }, include: { detalle: true } });
   if (!devolucion) return { noEncontrado: true };
@@ -297,6 +297,9 @@ export async function prepararDevolucion(id) {
       tipo: devolucion.tipoDocumentoCodigo, numero: Number(devolucion.numero),
     },
     facturaId: devolucion.facturaId,
+    // Si la factura original no llego a Siesa (credito, fallo, etc.) su cliente puede no existir alla: se crea antes.
+    clienteId: devolucion.clienteId && devolucion.numeroDocumentoCliente
+      && !DOCUMENTOS_GENERICOS.has(nitSiesa(devolucion.numeroDocumentoCliente)) ? devolucion.clienteId : null,
   };
 }
 

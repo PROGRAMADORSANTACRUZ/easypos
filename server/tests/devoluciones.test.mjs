@@ -81,6 +81,25 @@ test('el agente recibe la devolucion despues de su factura y dependiendo de ella
   assert.equal(items[1].verificar.tipo, '1NE');
 });
 
+test('si la factura no llevo el cliente a Siesa, la devolucion lo crea primero y depende de el', async () => {
+  const { listarPendientesSiesa } = await import('../src/siesaProgramador.js');
+  const db = {
+    abono: { findMany: async () => [] },
+    factura: { findMany: async () => [] },
+    facturaVenta: { findMany: async () => [] },
+    devolucion: { findMany: async () => [{ id: 'd1' }] },
+    logIntegracion: { findMany: async () => [] },
+  };
+  const items = await tenantStorage.run(db, () => listarPendientesSiesa({
+    desde: new Date('2026-11-01'),
+    preparar: {
+      cliente: async () => ({ lineas: ['cliente'] }),
+      devolucion: async () => ({ lineas: ['devolucion'], facturaId: 'f-vieja', clienteId: 'c1' }),
+    },
+  }));
+  assert.deepEqual(items.map((item) => [item.clave, item.depende || null]), [['CLIENTE:c1', null], ['DEVOLUCION:d1', 'CLIENTE:c1']]);
+});
+
 // --- Ruta con base simulada ---
 function entorno({ credito = false, apertura = true, devueltoPrevio = 0 } = {}) {
   const registro = { devoluciones: [], movimientosCaja: [], entradas: [], reservas: 0 };

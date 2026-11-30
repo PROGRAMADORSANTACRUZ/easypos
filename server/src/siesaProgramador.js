@@ -52,7 +52,7 @@ async function devolucionesDesde(desde) {
   if (!modelo) return [];
   try {
     return await modelo.findMany({
-      where: { createdAt: { gte: desde } }, select: { id: true }, orderBy: { createdAt: 'asc' },
+      where: { createdAt: { gte: desde } }, select: { id: true, clienteId: true, numeroDocumentoCliente: true }, orderBy: { createdAt: 'asc' },
     });
   } catch (error) {
     if (error?.code === 'P2021') return [];
@@ -103,11 +103,9 @@ export async function listarPendientesSiesa({ desde, cfg, limite = LIMITE_POR_CO
     }
   }
 
-  // Un cliente con documento debe existir en Siesa antes que sus facturas.
+  // Un cliente con documento debe existir en Siesa antes que sus facturas y devoluciones.
   const clientes = new Map();
-  for (const venta of ventas) {
-    const { clienteId } = venta;
-    if (!clienteId) continue;
+  const resolverCliente = async (clienteId) => {
     if (!clientes.has(clienteId)) {
       const resumen = resumirLogs(await logsDe('CLIENTE', [clienteId])).get(`CLIENTE:${clienteId}`);
       if (resumen?.cerrada) clientes.set(clienteId, { listo: true });
@@ -119,6 +117,10 @@ export async function listarPendientesSiesa({ desde, cfg, limite = LIMITE_POR_CO
         clientes.set(clienteId, item ? { listo: true, item } : { listo: false });
       }
     }
+    return clientes.get(clienteId);
+  };
+  for (const venta of ventas) {
+    if (venta.clienteId) await resolverCliente(venta.clienteId);
   }
   const clientesAEnviar = [...clientes.values()].filter(({ item }) => item).map(({ item }) => item);
 
@@ -157,7 +159,19 @@ export async function listarPendientesSiesa({ desde, cfg, limite = LIMITE_POR_CO
     const item = await armar('DEVOLUCION', id, () => prepararDevolucionFn(id));
     if (!item) continue;
     const venta = `VENTA:${item.facturaId}`;
-    items.push({ ...item, depende: enLote.has(venta) ? venta : null });
+    let depende = enLote.has(venta) ? venta : null;
+    if (item.clienteId) {
+      const cliente = await resolverCliente(item.clienteId);
+      if (!cliente.listo) continue;
+      if (cliente.item) {
+        if (!enLote.has(cliente.item.clave)) {
+          items.push(cliente.item);
+          enLote.add(cliente.item.clave);
+        }
+        depende ??= cliente.item.clave;
+      }
+    }
+    items.push({ ...item, depende });
   }
   return items.slice(0, limite);
 }
@@ -217,8 +231,9 @@ export async function enviarPendientesSiesa({
   // Devoluciones (1NE) despues de las ventas, para que su factura ya este en Siesa.
   const devoluciones = await devolucionesDesde(desde);
   const logsDevoluciones = await logsDe('DEVOLUCION', devoluciones.map(({ id }) => id));
-  for (const { id } of seleccionarPendientes(devoluciones, logsDevoluciones, limite, 'DEVOLUCION')) {
-    contar(await intentarDevolucion(id));
+  for (const devolucion of seleccionarPendientes(devoluciones, logsDevoluciones, limite, 'DEVOLUCION')) {
+    if (devolucion.clienteId && devolucion.numeroDocumentoCliente && !await clienteListo(devolucion.clienteId)) continue;
+    contar(await intentarDevolucion(devolucion.id));
   }
   return resumen;
 }
