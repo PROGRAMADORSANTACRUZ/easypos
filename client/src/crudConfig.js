@@ -52,7 +52,7 @@ export const CRUD_ENTIDADES = [
       descripcion: 'Descuentos y promociones vigentes.',
       campos: [
         { name: 'nombre', label: 'Nombre', type: 'text', required: true, maxLength: 200 },
-        { name: 'tipo', label: 'Tipo', type: 'select', options: ['PORCENTAJE', 'VALOR', '2X1'] },
+        { name: 'tipo', label: 'Tipo', type: 'select', options: ['PORCENTAJE', 'PRECIO_ESPECIAL', 'LLEVA_PAGA', 'DESDE_CANTIDAD'] },
         { name: 'valor', label: 'Valor', type: 'number', step: '0.01' },
         { name: 'fechaInicio', label: 'Fecha inicio', type: 'date' },
         { name: 'fechaFin', label: 'Fecha fin', type: 'date' },
