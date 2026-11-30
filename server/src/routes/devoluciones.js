@@ -8,7 +8,8 @@ import { filtroParesCentros } from '../centrosUsuario.js';
 import { reservarNumeroDocumento } from '../numeracionDocumentos.js';
 import { calcularInsumosRequeridos, revertirInsumos } from '../inventarioKits.js';
 import { esMedioEfectivo } from '../pagosFactura.js';
-import { armarLineasDevolucion, disponiblesPorLinea, mediosDeFactura, totalDevolucion } from '../devolucionesNucleo.js';
+import { armarLineasDevolucion, disponiblesPorLinea, mediosDeFactura, registrosFacturaDevolucion, totalDevolucion } from '../devolucionesNucleo.js';
+import { CODIGO_PRODUCTO_PROPINA } from '../facturaLineas.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -159,6 +160,17 @@ router.post('/', wrap(async (req, res) => {
         include: { detalle: true },
       });
       const referencia = `Devolucion ${creada.prefijo}${creada.numero} de ${documento(factura)}`;
+
+      // Copia en la tabla de la factura original (Factura o FacturaVenta) y su detalle, con TipoDocumento 1NE.
+      const cuenta = req.usuario?.id
+        ? await tx.usuario.findUnique({ where: { id: String(req.usuario.id) }, select: { usuario: true } }) : null;
+      const usuarioNombre = String(cuenta?.usuario || req.usuario?.nombre || 'POS').slice(0, 50);
+      const registros = registrosFacturaDevolucion(factura, creada, { usuarioNombre, codigoPropina: CODIGO_PRODUCTO_PROPINA });
+      const tablas = origen === 'factura'
+        ? { cabecera: tx.facturaCabecera, detalle: tx.facturaDetalle }
+        : { cabecera: tx.facturaVentaCabecera, detalle: tx.facturaVentaDetalle };
+      await tablas.cabecera.create({ data: registros.cabecera });
+      await tablas.detalle.createMany({ data: registros.detalle });
 
       // Los productos devueltos vuelven al inventario (insumos de su receta), como al cancelar un pedido
       const idsProductos = [...new Set(lineas.map((linea) => linea.productoId).filter(Boolean))];

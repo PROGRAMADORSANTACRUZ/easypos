@@ -384,6 +384,20 @@ router.get('/:id', wrap(async (req, res) => {
   return res.status(404).json({ error: 'Factura no encontrada' });
 }));
 
+// Devoluciones de una factura (electronica o de venta) con su detalle, para verlas debajo de la factura.
+router.get('/:id/devoluciones', wrap(async (req, res) => {
+  const where = { id: String(req.params.id), AND: [filtroCentrosUsuario(req.usuario)] };
+  const existe = await prisma.factura.findFirst({ where, select: { id: true } })
+    || await prisma.facturaVenta.findFirst({ where, select: { id: true } });
+  if (!existe) return res.status(404).json({ error: 'Factura no encontrada' });
+  const devoluciones = await prisma.devolucion.findMany({
+    where: { facturaId: existe.id },
+    include: { detalle: true },
+    orderBy: { createdAt: 'asc' },
+  }).catch((error) => { if (error?.code === 'P2021') return []; throw error; });
+  res.json(devoluciones);
+}));
+
 // Reintenta el envío a Factus (DIAN) de una factura que quedó con estadoDIAN = 'ERROR' o sin reportar.
 router.post('/:id/reenviar-dian', wrap(async (req, res) => {
   const factura = await prisma.factura.findUnique({

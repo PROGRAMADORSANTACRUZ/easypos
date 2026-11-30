@@ -51,6 +51,65 @@ export function armarLineasDevolucion(detalles, devuelto, pedidas) {
 
 export const totalDevolucion = (lineas) => redondear(lineas.reduce((suma, linea) => suma + linea.total, 0));
 
+// La devolucion tambien queda en la tabla de la factura original (Factura o FacturaVenta) y su detalle, con la misma
+// estructura, valores positivos y TipoDocumento = el de la devolucion (1NE). El IVA de cada linea es la parte
+// proporcional del cobrado en la factura; la propina devuelta va en su campo, igual que en la venta.
+export function registrosFacturaDevolucion(factura, devolucion, { usuarioNombre, codigoPropina } = {}) {
+  const originales = new Map((factura.detalle || []).map((linea) => [linea.id, linea]));
+  const detalle = (devolucion.detalle || []).map((linea) => {
+    const original = originales.get(linea.facturaDetalleId) || {};
+    const iva = original.cantidad ? redondear((Number(original.iva) || 0) * linea.cantidad / original.cantidad) : 0;
+    return {
+      productoId: linea.productoId || null,
+      productoCodigo: linea.productoCodigo || null,
+      productoNombre: linea.productoNombre || null,
+      cantidad: linea.cantidad,
+      unidad: linea.unidad || null,
+      precioUnitario: linea.precioUnitario,
+      iva,
+      total: linea.total,
+      bodegaId: original.bodegaId || null,
+      usuario: usuarioNombre,
+    };
+  });
+  const esPropina = (linea) => codigoPropina && !linea.productoId && linea.productoCodigo === codigoPropina;
+  const propina = redondear(detalle.filter(esPropina).reduce((suma, linea) => suma + linea.total, 0));
+  const totalConPropina = redondear(devolucion.total);
+  const impuesto = redondear(detalle.reduce((suma, linea) => suma + linea.iva, 0));
+  const total = redondear(totalConPropina - propina);
+  const clave = {
+    companiaCodigo: devolucion.companiaCodigo,
+    centroOperacionCodigo: devolucion.centroOperacionCodigo,
+    tipoDocumentoCodigo: devolucion.tipoDocumentoCodigo,
+    numeroFactura: Number(devolucion.numero),
+  };
+  return {
+    cabecera: {
+      ...clave,
+      prefijo: devolucion.prefijo,
+      createdAt: devolucion.createdAt,
+      numeroDocumentoCliente: factura.numeroDocumentoCliente || null,
+      nombreCliente: factura.nombreCliente || null,
+      sucursalCliente: factura.sucursalCliente || null,
+      telefonoCliente: factura.telefonoCliente || null,
+      direccionCliente: factura.direccionCliente || null,
+      barrioCliente: factura.barrioCliente || null,
+      ciudadCliente: factura.ciudadCliente || null,
+      emailCliente: factura.emailCliente || null,
+      subtotal: redondear(total - impuesto),
+      impuestoPct: Number(factura.impuestoPct) || 0,
+      impuesto,
+      total,
+      totalConPropina,
+      propina,
+      metodoPago1: devolucion.formaPago,
+      valor1: totalConPropina,
+      usuarioNombre,
+    },
+    detalle: detalle.map((linea) => ({ ...linea, ...clave, fecha: devolucion.createdAt })),
+  };
+}
+
 // Medios de pago con valor en la factura original (codigos como EFE, DAT, TRA...).
 export function mediosDeFactura(factura) {
   const medios = new Set();

@@ -660,6 +660,14 @@ export default function Facturas({ electronica = true }) {
   const [propinaOn, setPropinaOn] = useState({}); // ¿se cobra propina? por pedidoId (undefined = sí)
   const [cobrando, setCobrando] = useState(null); // pedido en proceso de cobro (abre el modal POS)
   const [sel, setSel] = useState(null);
+  const [devolucionesSel, setDevolucionesSel] = useState([]);
+  useEffect(() => {
+    setDevolucionesSel([]);
+    if (!sel?.id) return undefined;
+    let vigente = true;
+    api.get(`/facturas/${sel.id}/devoluciones`).then((lista) => { if (vigente) setDevolucionesSel(Array.isArray(lista) ? lista : []); }).catch(() => {});
+    return () => { vigente = false; };
+  }, [sel?.id]);
   const [procesando, setProcesando] = useState(null);
   const [productos, setProductos] = useState([]);
   const [promociones, setPromociones] = useState([]);
@@ -2058,6 +2066,34 @@ export default function Facturas({ electronica = true }) {
                     - (sel.notasCredito?.reduce((s, n) => s + (n.total || 0), 0) || 0)
                     - (sel.retenciones?.reduce((s, r) => s + (r.valor || 0), 0) || 0)
                   )}</span>
+                </div>
+              )}
+              {devolucionesSel.length > 0 && (
+                <div style={{ marginTop: 14, borderTop: '1px dashed var(--border)', paddingTop: 10 }}>
+                  <div className="mini" style={{ fontWeight: 700, marginBottom: 6 }}>Devoluciones</div>
+                  {devolucionesSel.map((d) => (
+                    <div key={d.id} style={{ marginBottom: 10 }}>
+                      <div className="mini">
+                        {d.prefijo}{d.numero} · {fecha(d.createdAt)} · {d.formaPago} · {d.usuarioNombre || ''}
+                      </div>
+                      <div className="mini" style={{ fontStyle: 'italic' }}>Motivo: {d.motivo}</div>
+                      <table>
+                        <tbody>
+                          {d.detalle.map((l) => (
+                            <tr key={l.id}>
+                              <td style={{ textTransform: 'uppercase' }}>{l.cantidad}× {l.productoNombre || l.productoCodigo}</td>
+                              <td style={{ textAlign: 'right' }}>−{money(l.total)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <div className="total-line"><span>Total devuelto</span><span>−{money(d.total)}</span></div>
+                    </div>
+                  ))}
+                  <div className="total-line grand">
+                    <span>Neto después de devoluciones</span>
+                    <span>{money((sel.total || 0) + (sel.propina || 0) - devolucionesSel.reduce((s, d) => s + (d.total || 0), 0))}</span>
+                  </div>
                 </div>
               )}
               <button className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} onClick={() => imprimirRecibo(sel, sel._recibido != null && sel._recibido !== '' ? { recibido: sel._recibido } : null, formatoRecibo)}>

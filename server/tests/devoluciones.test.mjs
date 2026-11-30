@@ -9,7 +9,7 @@ const { default: router } = await import('../src/routes/devoluciones.js');
 const { tenantStorage } = await import('../src/prisma.js');
 
 const detalles = [
-  { id: 'l1', productoId: 'p1', productoCodigo: 'SAN01', productoNombre: 'SANCOCHO', unidad: 'UND', cantidad: 2, total: 52000 },
+  { id: 'l1', productoId: 'p1', productoCodigo: 'SAN01', productoNombre: 'SANCOCHO', unidad: 'UND', cantidad: 2, iva: 3852, total: 52000 },
   { id: 'l2', productoId: 'p2', productoCodigo: 'COS01', productoNombre: 'COSTILLA', unidad: 'KG', cantidad: 1.5, total: 36000 },
 ];
 
@@ -102,7 +102,7 @@ test('si la factura no llevo el cliente a Siesa, la devolucion lo crea primero y
 
 // --- Ruta con base simulada ---
 function entorno({ credito = false, apertura = true, devueltoPrevio = 0 } = {}) {
-  const registro = { devoluciones: [], movimientosCaja: [], entradas: [], reservas: 0 };
+  const registro = { devoluciones: [], movimientosCaja: [], entradas: [], reservas: 0, cabeceras: [], detallesFactura: [] };
   const factura = {
     id: 'f1', companiaCodigo: '004', centroOperacionCodigo: '420', tipoDocumentoCodigo: 'FEV', prefijo: 'FEV', numeroFactura: 1234,
     credito, metodoPago1: 'DAT', valor1: 88000, nombreCliente: 'ANA', numeroDocumentoCliente: '123', clienteId: 'c1',
@@ -119,6 +119,9 @@ function entorno({ credito = false, apertura = true, devueltoPrevio = 0 } = {}) 
       updateMany: async () => { registro.reservas += 1; return { count: 1 }; },
     },
     devolucion: { create: async ({ data }) => { const d = { id: 'd1', ...data, detalle: data.detalle.create }; registro.devoluciones.push(d); return d; } },
+    usuario: { findUnique: async () => ({ usuario: 'caja1' }) },
+    facturaCabecera: { create: async ({ data }) => { registro.cabeceras.push(data); return data; } },
+    facturaDetalle: { createMany: async ({ data }) => { registro.detallesFactura.push(...data); return { count: data.length }; } },
     producto: { findMany: async () => [{ id: 'p1', componentes: [{ itemId: 'i-carne', cantidad: 0.3 }] }, { id: 'p2', componentes: [] }] },
     bodega: { findFirst: async () => ({ id: 'b-compras' }) },
     inventarioItemBodega: { upsert: async () => ({}) },
@@ -149,6 +152,15 @@ test('registra la devolucion con numero 1NE, reintegra inventario y saca el efec
   assert.equal(registro.reservas, 1);
   assert.deepEqual(registro.entradas.map((e) => [e.itemId, e.tipoMovimiento, e.cantidad]), [['i-carne', 'ENTRADA', 0.3]]);
   assert.deepEqual(registro.movimientosCaja.map((m) => [m.aperturaId, m.tipo, m.monto]), [['ap1', 'EGRESO', 26000]]);
+  // Tambien queda en la tabla Factura y FacturaDetalle (misma tabla que la factura original), en positivo y como 1NE
+  assert.equal(registro.cabeceras.length, 1);
+  assert.deepEqual(
+    (({ companiaCodigo, centroOperacionCodigo, tipoDocumentoCodigo, numeroFactura, prefijo, total, impuesto, subtotal, metodoPago1, usuarioNombre, nombreCliente }) => (
+      { companiaCodigo, centroOperacionCodigo, tipoDocumentoCodigo, numeroFactura, prefijo, total, impuesto, subtotal, metodoPago1, usuarioNombre, nombreCliente }
+    ))(registro.cabeceras[0]),
+    { companiaCodigo: '004', centroOperacionCodigo: '420', tipoDocumentoCodigo: '1NE', numeroFactura: 15, prefijo: 'DV', total: 26000, impuesto: 1926, subtotal: 24074, metodoPago1: 'EFE', usuarioNombre: 'caja1', nombreCliente: 'ANA' },
+  );
+  assert.deepEqual(registro.detallesFactura.map((l) => [l.tipoDocumentoCodigo, l.numeroFactura, l.productoCodigo, l.cantidad, l.iva, l.total]), [['1NE', 15, 'SAN01', 1, 1926, 26000]]);
 });
 
 test('un medio que no es efectivo no toca la caja; credito, falta de caja y exceso se rechazan', async () => {

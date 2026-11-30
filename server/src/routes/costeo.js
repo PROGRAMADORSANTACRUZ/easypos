@@ -54,9 +54,10 @@ router.get('/ventas', wrap(async (req, res) => {
   if (!valida(desde) || !valida(hasta) || desde > hasta) return res.status(400).json({ error: 'Selecciona un rango de fechas válido.' });
   const where = { fecha: { gte: inicioDiaColombia(desde), lt: finDiaColombia(hasta) }, productoId: { not: null } };
   const select = { productoId: true, cantidad: true, total: true, iva: true };
+  // Las devoluciones (1NE) tambien viven en estas tablas pero sin venta asociada: no son unidades vendidas.
   const [electronicas, pos, { platos }] = await Promise.all([
-    prisma.facturaDetalle.findMany({ where, select }),
-    prisma.facturaVentaDetalle.findMany({ where, select }),
+    prisma.facturaDetalle.findMany({ where: { ...where, facturaId: { not: null } }, select }),
+    prisma.facturaVentaDetalle.findMany({ where: { ...where, facturaVentaId: { not: null } }, select }),
     datosCosteo(),
   ]);
   const porPlato = new Map(platos.map((plato) => [plato.id, plato]));
