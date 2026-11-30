@@ -141,7 +141,8 @@ router.post('/', wrap(async (req, res) => {
           facturaId: factura.id,
           facturaTipoDocumento: factura.tipoDocumentoCodigo,
           facturaPrefijo: factura.prefijo,
-          facturaNumero: factura.numeroFactura,
+          // El adaptador de facturas entrega el numero como texto; la columna de la devolucion es entera.
+          facturaNumero: Number(factura.numeroFactura),
           clienteId: factura.clienteId || null,
           numeroDocumentoCliente: factura.numeroDocumentoCliente || null,
           nombreCliente: factura.nombreCliente || null,
