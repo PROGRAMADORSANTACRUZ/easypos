@@ -52,6 +52,7 @@ import impuestosRouter from './routes/impuestos.js';
 import unidadesMedidaRouter from './routes/unidadesMedida.js';
 import eventosDianRouter from './routes/eventosDian.js';
 import logsIntegracionesRouter from './routes/logsIntegraciones.js';
+import planosSiesaRouter from './routes/planosSiesa.js';
 import factusRouter from './routes/factus.js';
 import pedidosRouter from './routes/pedidos.js';
 import mesa00Router from './routes/mesa00.js';
@@ -169,6 +170,7 @@ app.use('/api/impuestos', requireAuth, permisoPorMetodo('impuestos'), impuestosR
 app.use('/api/unidades-medida', requireAuth, permisoPorMetodo('unidades_medida'), unidadesMedidaRouter);
 app.use('/api/eventos-dian', requireAuth, permisoPorMetodo('eventos_dian'), eventosDianRouter);
 app.use('/api/logs-integraciones', requireAuth, permisoPorMetodo('logs_integraciones'), logsIntegracionesRouter);
+app.use('/api/planos-siesa', requireAuth, permisoPorMetodo('logs_integraciones'), planosSiesaRouter);
 app.use('/api/factus', requireAuth, permisoPorMetodo('empresa'), factusRouter);
 app.use('/api/pedidos', requireAuth, permisoAccesoPedidos, pedidosRouter);
 app.use('/api/mesa00', requireAuth, mesa00Router);

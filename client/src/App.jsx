@@ -27,6 +27,8 @@ import MediosPago from './pages/MediosPago.jsx';
 import Restaurantes from './pages/Restaurantes.jsx';
 import ListasPrecios from './pages/ListasPrecios.jsx';
 import Promociones from './pages/Promociones.jsx';
+import PlanosSiesa from './pages/PlanosSiesa.jsx';
+import { MARCA } from './marca.js';
 import CrudPage from './components/CrudPage.jsx';
 import { CENTROS_OPERACIONES_CFG, COMPANIAS_CFG, CRUD_ENTIDADES } from './crudConfig.js';
 import Productos from './pages/Productos.jsx';
@@ -184,6 +186,7 @@ export const NAV_GRUPOS = [
       { permiso: 'notas_credito.ver', ruta: '/notas-credito', label: 'Notas crédito', icon: 'notas_credito' },
       { permiso: 'notas_debito.ver', ruta: '/notas-debito', label: 'Notas débito', icon: 'notas_debito' },
       { permiso: 'retenciones.ver', ruta: '/retenciones', label: 'Retenciones', icon: 'retenciones' },
+      ...(MARCA.siesa ? [{ permiso: 'logs_integraciones.ver', ruta: '/planos-siesa', label: 'Planos Siesa (TXT/XML)', icon: 'logs_integraciones' }] : []),
     ],
   },
   {
@@ -606,6 +609,7 @@ export default function App() {
               {puede(user, 'empresa.ver') && <Route path="/parametros/centros-operaciones" element={<CrudPage cfg={CENTROS_OPERACIONES_CFG} />} />}
               {puede(user, 'empresa.ver') && <Route path="/parametros/asignacion-cajas" element={<AsignacionCajas />} />}
               {puede(user, 'empresa.ver') && <Route path="/parametros/tipos-documentos" element={<TiposDocumento />} />}
+              {MARCA.siesa && puede(user, 'logs_integraciones.ver') && <Route path="/planos-siesa" element={<PlanosSiesa />} />}
               {puede(user, 'empresa.ver') && <Route path="/parametros/medios-pago" element={<MediosPago />} />}
               {puede(user, 'restaurantes.ver') && <Route path="/plataforma/restaurantes" element={<Restaurantes />} />}
               {CRUD_ENTIDADES.filter((e) => puede(user, `${e.modulo}.ver`)).map((e) => (

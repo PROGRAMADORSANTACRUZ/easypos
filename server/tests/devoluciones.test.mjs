@@ -61,6 +61,18 @@ test('la devolucion va a Siesa como 1NE con clase 525, concepto 502 y el medio c
   assert.equal(venta[3].slice(127, 130), '501');
 });
 
+test('el reporte une varios planos en un solo archivo con un encabezado, un cierre y el consecutivo continuo', async () => {
+  const { unirPlanos } = await import('../src/routes/planosSiesa.js');
+  const venta = construirPlanoVenta({ ...devolucion, tipoDocumentoCodigo: 'FEV', numeroFactura: 1234, metodoPago1: 'EFE', valor1: 26000 });
+  const plano = construirPlanoDevolucion(devolucion, new Map());
+  const unido = unirPlanos([venta, plano]);
+  assert.equal(unido.length, 1 + (venta.length - 2) + (plano.length - 2) + 1);
+  assert.equal(unido[0], '000000100000001004');
+  assert.deepEqual(unido.map((linea) => Number(linea.slice(0, 7))), unido.map((_, i) => i + 1));
+  assert.deepEqual(unido.slice(1, -1).map((linea) => linea.slice(7, 11)), ['0461', '0358', '0470', '0461', '0358', '0470']);
+  assert.equal(unido.at(-1).slice(7, 15), '99990001');
+});
+
 test('el agente recibe la devolucion despues de su factura y dependiendo de ella si van en el mismo lote', async () => {
   const { listarPendientesSiesa } = await import('../src/siesaProgramador.js');
   const db = {

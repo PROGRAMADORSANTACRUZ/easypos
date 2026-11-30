@@ -293,6 +293,7 @@ export const CRUD_ENTIDADES = [
     cfg: {
       titulo: 'Logs de integraciones', singular: 'Log', modulo: 'logs_integraciones', endpoint: '/logs-integraciones',
       descripcion: 'Registro de comunicaciones con sistemas externos (DIAN, pasarelas).',
+      scrollVertical: true,
       campos: [],
       columnas: [
         { label: 'Sistema', get: (r) => r.sistema },
