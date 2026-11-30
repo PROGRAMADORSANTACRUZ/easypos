@@ -143,6 +143,10 @@ router.put('/:id', wrap(async (req, res) => {
         centroOperacion: { select: { codigo: true, descripcion: true } },
       },
     });
+    // Los productos guardan el % efectivo con el que se cobra en caja: se mantiene igual al del maestro.
+    if (porcentaje !== undefined && Number(i.porcentaje) !== Number(actual.porcentaje)) {
+      await prisma.producto.updateMany({ where: { impuestoId: i.id }, data: { iva: Number(i.porcentaje) } });
+    }
     await auditar({ req, accion: 'EDITAR', entidad: 'impuesto', entidadId: i.id, detalle: i.nombre });
     res.json(i);
   } catch (e) {

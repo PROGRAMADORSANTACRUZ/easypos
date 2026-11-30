@@ -139,9 +139,16 @@ export function mapearItemsFactus(detalle) {
     const tieneSnapshotImportes = Number.isFinite(total) && Number.isFinite(Number(d.iva)) && cantidad > 0;
     const baseLinea = total - iva;
     const precioBase = tieneSnapshotImportes ? baseLinea / cantidad : Number(d.precioUnitario) || 0;
-    const porcentaje = d.producto
+    // La tarifa sale de lo que realmente se cobro en caja (iva/base guardados en la linea), para que el total
+    // que calcula Factus coincida con los pagos aunque el producto tenga el impuesto desalineado en el maestro.
+    const porcentajeCobrado = tieneSnapshotImportes && baseLinea > 0 ? Math.round(iva / baseLinea * 100) : null;
+    const porcentaje = porcentajeCobrado ?? (d.producto
       ? Number(impuesto?.porcentaje ?? d.producto.iva ?? 0)
-      : (baseLinea > 0 ? iva / baseLinea * 100 : 0);
+      : 0);
+    const impuestoCoincide = impuesto && Number(impuesto.porcentaje) === porcentaje;
+    const codigo = impuestoCoincide
+      ? impuesto.codigoDIAN || (tipo === 'INC' ? '04' : '01')
+      : porcentaje === 8 ? '04' : '01'; // 8% en restaurantes es impoconsumo (INC)
     return {
       code_reference: d.productoCodigo || d.producto?.codigo || String(d.productoId || ''),
       name: d.productoNombre || d.producto?.nombre || 'Producto',
@@ -152,7 +159,7 @@ export function mapearItemsFactus(detalle) {
       standard_code: '1',
       taxes: [
         {
-          code: impuesto?.codigoDIAN || (tipo === 'INC' ? '04' : '01'),
+          code: codigo,
           rate: porcentaje.toFixed(2),
           is_excluded: !(porcentaje > 0),
         },

@@ -44,6 +44,16 @@ test('Factus usa snapshots, respeta el impuesto del producto y envía propina ex
   assert.equal(items[2].price, '21600.00');
 });
 
+test('Factus recibe el impuesto que se cobro en caja aunque el maestro del producto este desalineado', () => {
+  const [item] = mapearItemsFactus([{
+    productoCodigo: '10625', productoNombre: 'Canasticas', cantidad: 1,
+    precioUnitario: 12960, iva: 960, total: 12960,
+    producto: { iva: 8, impuesto: { tipo: 'EXCLUIDO', codigoDIAN: '01', porcentaje: 0 } },
+  }]);
+  assert.equal(item.price, '12000.00');
+  assert.deepEqual(item.taxes, [{ code: '04', rate: '8.00', is_excluded: false }]);
+});
+
 test('Factus distribuye pagos sobre total mas propina, incluido credito', () => {
   const contado = mapearPagosFactus(
     { total: 21600, propina: 800, metodoPago: 'EFE' },
