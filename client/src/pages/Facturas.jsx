@@ -19,6 +19,7 @@ import { calcularPropinaSugerida, calcularTotalesPedido } from '../totalesPedido
 import { PanelBascula, useBascula } from '../components/Bascula.jsx';
 import { cantidadDesdePeso, esProductoPesable } from '../bascula.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
+import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 
 // Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
 function numeroDian(f) {
@@ -112,7 +113,10 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     ? f.detalle.map((linea) => ({
         cantidad: linea.cantidad,
         nombre: linea.productoNombre || linea.producto?.nombre || '',
-        total: linea.total ?? Number(linea.precioUnitario || 0) * Number(linea.cantidad || 0),
+        // El total de la linea ya es neto: se muestra el valor normal y debajo la promocion que lo rebajo.
+        total: (linea.total ?? Number(linea.precioUnitario || 0) * Number(linea.cantidad || 0)) + (Number(linea.descuento) || 0),
+        descuento: Number(linea.descuento) || 0,
+        promocion: linea.promocion,
       }))
     : (f.pedido?.items || []).map((item) => ({
         cantidad: item.cantidad,
@@ -121,7 +125,10 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       })))
     .map((linea) => {
       const nombre = esc(String(linea.nombre).toUpperCase());
-      return `<tr><td class="c">${linea.cantidad}×</td><td class="n">${nombre}</td><td class="p">${money(linea.total)}</td></tr>`;
+      const promo = linea.descuento > 0
+        ? `<tr class="promo"><td></td><td class="n">PROMO ${esc(String(linea.promocion || '').toUpperCase())}</td><td class="p">-${money(linea.descuento)}</td></tr>`
+        : '';
+      return `<tr><td class="c">${linea.cantidad}×</td><td class="n">${nombre}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
     })
     .join('');
   const propinaEnDetalle = (f.detalle || []).some((linea) => !linea.productoId
@@ -268,14 +275,17 @@ async function imprimirPrefactura(pedido) {
   if (!pedido) return;
   const ventana = abrirVentanaVacia(); // debe abrirse ya (sincrono) para que el navegador no bloquee el popup
   const fecha = new Date().toLocaleString('es-CO');
-  const items = pedido.items || [];
+  const items = itemsConPromocion(pedido.items || [], await promocionesVigentes());
   const filas = items
     .map((it) => {
       const nombre = (it.producto?.nombre || '').toUpperCase();
-      return `<tr><td class="c">${it.cantidad}</td><td class="n">${nombre}</td><td class="vu">${money(it.precioUnit)}</td><td class="p">${money(it.precioUnit * it.cantidad)}</td></tr>`;
+      const promo = it.descuento > 0
+        ? `<tr><td></td><td class="n" colspan="2">PROMO ${esc(String(it.promocion || '').toUpperCase())}</td><td class="p">-${money(it.descuento)}</td></tr>`
+        : '';
+      return `<tr><td class="c">${it.cantidad}</td><td class="n">${nombre}</td><td class="vu">${money(it.precioOriginal)}</td><td class="p">${money(it.precioOriginal * it.cantidad)}</td></tr>${promo}`;
     })
     .join('');
-  const subtotal = items.reduce((s, it) => s + it.precioUnit * it.cantidad, 0);
+  const subtotal = items.reduce((s, it) => s + it.totalLinea, 0);
   const propina = sugPropina(subtotal);
   const total = subtotal + propina;
   const esDomi = pedido.tipo === 'DOMICILIO';
@@ -652,6 +662,7 @@ export default function Facturas({ electronica = true }) {
   const [sel, setSel] = useState(null);
   const [procesando, setProcesando] = useState(null);
   const [productos, setProductos] = useState([]);
+  const [promociones, setPromociones] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [clientesSel, setClientesSel] = useState({}); // clienteId por pedidoId (mesa)
   const [sucursalesSel, setSucursalesSel] = useState({}); // sucursalId por pedidoId
@@ -723,6 +734,7 @@ export default function Facturas({ electronica = true }) {
       setApertura(ap);
       setCongeladas(ventasCongeladas);
       setFormasPagoMaestro(formas);
+      setPromociones(await promocionesVigentes({ forzar: true }));
     } catch (e) {
       notify(e.message, 'err');
     }
@@ -939,7 +951,7 @@ export default function Facturas({ electronica = true }) {
   const etiquetaCredito = (cli) => `CRÉDITO${cli?.creditoDias ? ` ${cli.creditoDias} días` : ''}`;
 
   const fecha = (d) => new Date(d).toLocaleString('es-CO');
-  const totalesPedido = (p) => calcularTotalesPedido(p.items, electronica);
+  const totalesPedido = (p) => calcularTotalesPedido(itemsConPromocion(p.items, promociones), electronica);
   const totalPedido = (p) => totalesPedido(p).total;
 
   const imprimirGenerada = async (factura, efectivo, ventana) => {
@@ -1108,6 +1120,7 @@ export default function Facturas({ electronica = true }) {
     try {
       formas = await api.get('/formas-pago');
       setFormasPagoMaestro(formas);
+      setPromociones(await promocionesVigentes());
     } catch (e) { return notify(e.message, 'err'); }
     // Preselecciona el cliente registrado del domicilio para que la factura salga a su nombre
     if (pedido.clienteId && clientesSel[pedido.id] === undefined) {
@@ -1211,9 +1224,12 @@ export default function Facturas({ electronica = true }) {
   const pasoUnidad = (producto) => 1 / (Number(producto.unidad?.factorConversion) > 0 ? Number(producto.unidad.factorConversion) : 1);
   const pasoRapidoUnidad = (producto) => (Number(producto.unidad?.factorConversion) || 1) > 1 ? 0.1 : 1;
 
-  const totalProductosDirecta = carrito.reduce((s, c) => s + c.producto.precio * c.cantidad, 0);
-  const impuestoDirecta = carrito.reduce((s, c) =>
-    s + Math.round(c.producto.precio * c.cantidad * (Number(c.producto.iva) || 0) / (100 + (Number(c.producto.iva) || 0))), 0);
+  // Lineas de la venta directa con la mejor promocion vigente (mismo calculo que el servidor).
+  const lineasDirecta = carrito.map((c) => ({ c, ...lineaConPromocion(c.producto, c.producto.precio, Number(c.cantidad) || 0, promociones) }));
+  const descuentoDirecta = totalDescuentos(lineasDirecta);
+  const totalProductosDirecta = Math.round(lineasDirecta.reduce((s, l) => s + l.total, 0) * 100) / 100;
+  const impuestoDirecta = lineasDirecta.reduce((s, l) =>
+    s + Math.round(l.total * (Number(l.c.producto.iva) || 0) / (100 + (Number(l.c.producto.iva) || 0))), 0);
   const subtotalDirecta = Math.round((totalProductosDirecta - impuestoDirecta) * 100) / 100;
 
   // Categorías presentes en el menú: siempre hay una elegida (la primera por defecto).
@@ -1556,9 +1572,11 @@ export default function Facturas({ electronica = true }) {
         const totalPagarP = totalP + propP;
         const nombreCli = p.clienteRel?.nombre || p.cliente || 'Consumidor Final';
         const nPartes = Math.max(2, Math.min(12, Number(cantidadPartes) || 2));
-        const importesLineas = p.items.map((item) => item.precioUnit * item.cantidad);
+        const itemsP = itemsConPromocion(p.items, promociones);
+        const descuentoP = totalDescuentos(itemsP);
+        const importesLineas = itemsP.map((item) => item.precioUnit * item.cantidad);
         const totalBruto = importesLineas.reduce((suma, valor) => suma + valor, 0);
-        const asignacionesVisibles = p.items.map((item) => ({
+        const asignacionesVisibles = itemsP.map((item) => ({
           item,
           cantidades: (asignacionesDivision[item.id]?.length === nPartes
             ? asignacionesDivision[item.id]
@@ -1609,14 +1627,24 @@ export default function Facturas({ electronica = true }) {
                   </div>
                   <div className="fc-cli">{nombreCli}</div>
                   <div className="cobro-items">
-                    {p.items.map((it) => (
-                      <div key={it.id} className="fc-item">
-                        <span className="fc-item-cant">{it.cantidad}×</span>
-                        <span className="fc-item-nom">{it.producto?.nombre}</span>
-                        <span className="fc-item-val">{money(it.precioUnit * it.cantidad)}</span>
+                    {itemsP.map((it) => (
+                      <div key={it.id}>
+                        <div className="fc-item">
+                          <span className="fc-item-cant">{it.cantidad}×</span>
+                          <span className="fc-item-nom">{it.producto?.nombre}</span>
+                          <span className="fc-item-val">{money(it.precioOriginal * it.cantidad)}</span>
+                        </div>
+                        {it.descuento > 0 && (
+                          <div className="fc-item promo-linea">
+                            <span className="fc-item-cant" />
+                            <span className="fc-item-nom">Promo {it.promocion}</span>
+                            <span className="fc-item-val">−{money(it.descuento)}</span>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
+                  {descuentoP > 0 && <div className="total-line promo-linea"><span>Ahorro en promociones</span><span>−{money(descuentoP)}</span></div>}
                   <div className="total-line"><span>Subtotal</span><span>{money(subtotal)}</span></div>
                   {impuesto > 0 && <div className="total-line"><span>IVA</span><span>{money(impuesto)}</span></div>}
                   {propP > 0 && <div className="total-line"><span>Propina</span><span>{money(propP)}</span></div>}
@@ -2162,7 +2190,7 @@ export default function Facturas({ electronica = true }) {
                   <div style={{ maxHeight: 220, overflowY: 'auto' }}>
                   <table>
                     <tbody>
-                      {carrito.map((c) => (
+                      {lineasDirecta.map(({ c, descuento, promocion, bruto }) => (
                         <tr key={c.producto.id}>
                           <td>
                             <div style={{ fontWeight: 600, textTransform: 'uppercase' }}>{c.producto.nombre}</div>
@@ -2171,6 +2199,7 @@ export default function Facturas({ electronica = true }) {
                                 ? `${Number(c.cantidad || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })} ${c.producto.unidad?.abreviatura} × ${money(c.producto.precio)}`
                                 : `${money(c.producto.precio)} / ${c.producto.unidad?.abreviatura || 'U'}`}
                             </div>
+                            {descuento > 0 && <div className="mini promo-linea">Promo {promocion} · −{money(descuento)}</div>}
                           </td>
                           <td>
                             <div className="qty">
@@ -2189,7 +2218,10 @@ export default function Facturas({ electronica = true }) {
                               )}
                             </div>
                           </td>
-                          <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(c.producto.precio * c.cantidad)}</td>
+                          <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                            {descuento > 0 && <div className="mini" style={{ textDecoration: 'line-through', fontWeight: 400 }}>{money(bruto)}</div>}
+                            {money(bruto - descuento)}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -2197,6 +2229,7 @@ export default function Facturas({ electronica = true }) {
                   </div>
                 )}
 
+                {descuentoDirecta > 0 && <div className="total-line promo-linea" style={{ marginTop: 12 }}><span>Ahorro en promociones</span><span>−{money(descuentoDirecta)}</span></div>}
                 <div className="total-line grand" style={{ marginTop: 12 }}>
                   <span>Subtotal</span><span>{money(subtotalDirecta)}</span>
                 </div>

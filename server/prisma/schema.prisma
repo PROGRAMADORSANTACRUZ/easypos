@@ -944,6 +944,8 @@ model FacturaVentaDetalle {
   precioUnitario Float          @default(0) @map("PrecioUnitario")
   iva            Float          @default(0) @map("IVA")
   total          Float          @default(0) @map("Total")
+  descuento      Float          @default(0) @map("Descuento") // promocion aplicada (total ya viene neto)
+  promocion      String?        @db.VarChar(200) @map("Promocion")
   fecha          DateTime?      @map("fecha")
   usuario        String?        @db.VarChar(50) @map("usuario")
   bodegaId       String?        @db.Uuid @map("Bodega")
@@ -1164,6 +1166,8 @@ model FacturaDetalle {
   precioUnitario Float     @default(0) @map("PrecioUnitario")
   iva            Float     @default(0) @map("IVA")
   total          Float     @default(0) @map("Total")
+  descuento      Float     @default(0) @map("Descuento") // promocion aplicada (total ya viene neto)
+  promocion      String?   @db.VarChar(200) @map("Promocion")
   fecha          DateTime? @map("fecha")
   usuario        String?   @db.VarChar(50) @map("usuario")
   bodegaId       String?   @db.Uuid @map("Bodega")
@@ -1233,8 +1237,16 @@ model ProductoListaPrecio {
 model Promocion {
   id          String    @id @default(uuid()) @db.Uuid @map("Id")
   nombre      String    @db.VarChar(200) @map("Nombre")
-  tipo        String?   @db.VarChar(30) @map("Tipo") // PORCENTAJE | VALOR | 2X1 ...
-  valor       Float?    @map("Valor")
+  tipo        String?   @db.VarChar(30) @map("Tipo") // PORCENTAJE | PRECIO_ESPECIAL | LLEVA_PAGA | DESDE_CANTIDAD
+  valor       Float?    @map("Valor") // % (PORCENTAJE) o precio por unidad/kg (PRECIO_ESPECIAL, DESDE_CANTIDAD)
+  cantidadLleva Int?    @map("CantidadLleva") // LLEVA_PAGA: lleva X...
+  cantidadPaga  Int?    @map("CantidadPaga") // ...paga Y
+  cantidadMinima Float? @map("CantidadMinima") // DESDE_CANTIDAD: desde N unidades o N kg
+  productoIds  String[] @default([]) @db.Uuid @map("ProductoIds")
+  categoriaIds String[] @default([]) @db.Uuid @map("CategoriaIds")
+  diasSemana   Int[]    @default([]) @map("DiasSemana") // 0 = domingo; vacio = todos los dias
+  horaInicio   String?  @db.VarChar(5) @map("HoraInicio") // HH:MM, hora de Colombia
+  horaFin      String?  @db.VarChar(5) @map("HoraFin")
   fechaInicio DateTime? @db.Date @map("FechaInicio")
   fechaFin    DateTime? @db.Date @map("FechaFin")
   activo      Boolean   @default(true) @map("Activo")

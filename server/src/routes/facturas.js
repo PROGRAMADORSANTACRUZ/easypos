@@ -10,6 +10,7 @@ import { datosPagoRecibido, validarPagosActivos } from '../pagosFactura.js';
 import { itemsDeInventarioNormal, validarSinSolicitudesMesa00Pendientes } from '../stockMesa00.js';
 import { crearLineaPropina } from '../facturaLineas.js';
 import { recogidaObligatoriaPendiente, MENSAJE_RECOGIDA_OBLIGATORIA } from './aperturas.js';
+import { mejorPromocion } from '../promocionesMotor.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -135,8 +136,8 @@ function repartirCantidad(total, partes, factorConversion = 1) {
   });
 }
 
-export function calcularLineaPedido(item, electronica) {
-  const totalLinea = redondear(item.precioUnit * item.cantidad);
+export function calcularLineaPedido(item, electronica, promociones = [], fecha = new Date()) {
+  const { total: totalLinea, descuento, promocion } = lineaConPromocion(item.producto, item.precioUnit, item.cantidad, promociones, fecha);
   const impuesto = impuestoSobrePrecio(totalLinea, item.producto.iva || 0, true);
   const subtotal = redondear(totalLinea - impuesto);
   return {
@@ -148,10 +149,22 @@ export function calcularLineaPedido(item, electronica) {
     subtotal,
     impuesto,
     total: totalLinea,
+    descuento,
+    promocion,
   };
 }
 
-export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, electronica, propina }) {
+// Linea con la mejor promocion vigente: el total queda neto y se guarda cuanto se desconto y por que.
+export function lineaConPromocion(producto, precio, cantidad, promociones = [], fecha = new Date()) {
+  const bruto = redondear((Number(precio) || 0) * (Number(cantidad) || 0));
+  const mejor = mejorPromocion(promociones, producto, precio, cantidad, fecha);
+  const descuento = mejor ? Math.min(bruto, mejor.descuento) : 0;
+  return { bruto, descuento, total: redondear(bruto - descuento), promocion: descuento > 0 ? mejor.promocion.nombre : null };
+}
+
+const promocionesActivas = (cliente) => cliente.promocion.findMany({ where: { activo: true } }).catch(() => []);
+
+export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, electronica, propina, promociones = [] }) {
   const partes = Array.from({ length: cantidadPartes }, (_, indice) => ({
     numero: indice + 1,
     lineas: [],
@@ -160,12 +173,13 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
     total: 0,
     propina: 0,
   }));
-  const lineasBase = pedido.items.map((item) => calcularLineaPedido(item, electronica));
+  const lineasBase = pedido.items.map((item) => calcularLineaPedido(item, electronica, promociones));
 
   if (modo === 'IGUALES') {
     for (const linea of lineasBase) {
       const subv = repartirCentavos(linea.subtotal, partes.map(() => 1));
       const ivav = repartirCentavos(linea.impuesto, partes.map(() => 1));
+      const descv = repartirCentavos(linea.descuento, partes.map(() => 1));
       const cantidadesPartes = repartirCantidad(
         linea.item.cantidad,
         partes.length,
@@ -186,6 +200,8 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
           subtotal: subtotalParte,
           impuesto: impuestoParte,
           total: totalParte,
+          descuento: desdeCentavos(descv[indice]),
+          promocion: linea.promocion,
         });
         parte.subtotal += subtotalParte;
         parte.impuesto += impuestoParte;
@@ -212,6 +228,7 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
       }
       const subv = repartirCentavos(linea.subtotal, cantidadesValidas);
       const ivav = repartirCentavos(linea.impuesto, cantidadesValidas);
+      const descv = repartirCentavos(linea.descuento, cantidadesValidas);
       partes.forEach((parte, indice) => {
         const cantidad = cantidadesValidas[indice];
         if (!cantidad) return;
@@ -229,6 +246,8 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
           subtotal: subtotalParte,
           impuesto: impuestoParte,
           total: totalParte,
+          descuento: desdeCentavos(descv[indice]),
+          promocion: linea.promocion,
         });
         parte.subtotal += subtotalParte;
         parte.impuesto += impuestoParte;
@@ -422,9 +441,10 @@ router.post('/dividir', wrap(async (req, res) => {
   );
 
   const propinaTotal = Math.max(0, Number(propina) || 0);
+  const promociones = await promocionesActivas(prisma);
   let partes;
   try {
-    partes = crearPartesPedido(pedido, { modo, cantidadPartes: partesN, asignaciones, electronica, propina: propinaTotal });
+    partes = crearPartesPedido(pedido, { modo, cantidadPartes: partesN, asignaciones, electronica, propina: propinaTotal, promociones });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ error: error.message });
     throw error;
@@ -448,7 +468,7 @@ router.post('/dividir', wrap(async (req, res) => {
   }
 
   const lineasFacturaUnica = pedido.items.map((item) => {
-    const linea = calcularLineaPedido(item, electronica);
+    const linea = calcularLineaPedido(item, electronica, promociones);
     return { pedidoItemId: item.id, productoId: item.productoId, cantidad: item.cantidad, ...linea };
   });
   const partesFactura = emision === 'UNA'
@@ -540,6 +560,8 @@ router.post('/dividir', wrap(async (req, res) => {
                 precioUnitario: linea.precioUnitario,
                 iva: linea.impuesto,
                 total: linea.total,
+                descuento: linea.descuento || 0,
+                promocion: linea.promocion || null,
               })),
               ...(lineaPropina ? [lineaPropina] : []),
             ],
@@ -595,8 +617,10 @@ router.post('/', wrap(async (req, res) => {
   if (!apertura) return res.status(409).json({ error: 'Debes abrir la caja antes de facturar. Registra la base con la que inicias.' });
   if (await recogidaObligatoriaPendiente(apertura)) return res.status(409).json({ error: MENSAJE_RECOGIDA_OBLIGATORIA, recogidaObligatoria: true });
 
-  const precioProductos = redondear(pedido.items.reduce((s, it) => s + it.precioUnit * it.cantidad, 0));
-  const impuesto = redondear(pedido.items.reduce((s, it) => s + impuestoSobrePrecio(it.precioUnit * it.cantidad, it.producto.iva || 0, true), 0));
+  const promociones = await promocionesActivas(prisma);
+  const lineasPedido = pedido.items.map((it) => calcularLineaPedido(it, electronica !== false, promociones));
+  const precioProductos = redondear(lineasPedido.reduce((s, l) => s + l.total, 0));
+  const impuesto = redondear(lineasPedido.reduce((s, l) => s + l.impuesto, 0));
   const subtotal = redondear(precioProductos - impuesto);
   const total = precioProductos;
   const ivaPctPromedio = subtotal > 0 ? redondear((impuesto / subtotal) * 100) : 0;
@@ -660,10 +684,7 @@ router.post('/', wrap(async (req, res) => {
         aperturaId: apertura.id,
         detalle: {
           create: [
-            ...pedido.items.map((it) => {
-            const lineaSub = it.precioUnit * it.cantidad;
-            const lineaIva = impuestoSobrePrecio(lineaSub, it.producto.iva || 0, true);
-            return {
+            ...lineasPedido.map(({ item: it, impuesto: lineaIva, total: lineaTotal, descuento, promocion }) => ({
               productoId: it.productoId,
               productoCodigo: it.producto.codigo || null,
               productoNombre: it.producto.nombre,
@@ -673,9 +694,10 @@ router.post('/', wrap(async (req, res) => {
               unidad: it.producto.unidad?.abreviatura || 'U',
               precioUnitario: Number(it.precioUnit) || 0,
               iva: lineaIva,
-              total: redondear(lineaSub),
-            };
-            }),
+              total: lineaTotal,
+              descuento,
+              promocion,
+            })),
             ...(lineaPropina ? [lineaPropina] : []),
           ],
         },
@@ -736,11 +758,15 @@ router.post('/directa', wrap(async (req, res) => {
     }
   }
 
-  const precioProductos = redondear(items.reduce((s, i) => s + buscar(i.productoId).precio * Number(i.cantidad), 0));
-  const impuesto = redondear(items.reduce((s, i) => {
+  const promociones = await promocionesActivas(prisma);
+  const lineasDirecta = items.map((i) => {
     const prod = buscar(i.productoId);
-    return s + impuestoSobrePrecio(prod.precio * Number(i.cantidad), prod.iva || 0, true);
-  }, 0));
+    const cantidad = Number(i.cantidad);
+    const linea = lineaConPromocion(prod, prod.precio, cantidad, promociones);
+    return { ...linea, item: i, producto: prod, cantidad, impuesto: impuestoSobrePrecio(linea.total, prod.iva || 0, true) };
+  });
+  const precioProductos = redondear(lineasDirecta.reduce((s, l) => s + l.total, 0));
+  const impuesto = redondear(lineasDirecta.reduce((s, l) => s + l.impuesto, 0));
   const subtotal = redondear(precioProductos - impuesto);
   const total = precioProductos;
   const ivaPctPromedio = subtotal > 0 ? redondear((impuesto / subtotal) * 100) : 0;
@@ -804,24 +830,20 @@ router.post('/directa', wrap(async (req, res) => {
         aperturaId: apertura.id,
         detalle: {
           create: [
-            ...items.map((i) => {
-            const cant = Number(i.cantidad);
-            const precio = buscar(i.productoId).precio;
-            const lineaSub = precio * cant;
-              const lineaIva = impuestoSobrePrecio(lineaSub, buscar(i.productoId).iva || 0, true);
-            return {
+            ...lineasDirecta.map(({ item: i, producto, cantidad: cant, impuesto: lineaIva, total: lineaTotal, descuento, promocion }) => ({
               productoId: String(i.productoId),
-              productoCodigo: buscar(i.productoId).codigo || null,
-              productoNombre: buscar(i.productoId).nombre,
+              productoCodigo: producto.codigo || null,
+              productoNombre: producto.nombre,
               companiaCodigo: num.companiaCodigo,
               centroOperacionCodigo: num.centroOperacionCodigo,
               cantidad: cant,
-              unidad: buscar(i.productoId).unidad?.abreviatura || 'U',
-              precioUnitario: Number(precio) || 0,
+              unidad: producto.unidad?.abreviatura || 'U',
+              precioUnitario: Number(producto.precio) || 0,
               iva: lineaIva,
-              total: redondear(lineaSub),
-            };
-            }),
+              total: lineaTotal,
+              descuento,
+              promocion,
+            })),
             ...(lineaPropina ? [lineaPropina] : []),
           ],
         },

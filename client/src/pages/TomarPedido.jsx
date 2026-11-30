@@ -7,6 +7,7 @@ import { Icon } from '../icons.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import { LoadingState, overlayCierre, Modal, Button } from '../components/ui/index.jsx';
 import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, logoImpresion } from '../print.js';
+import { itemsConPromocion, promocionesVigentes } from '../promociones.js';
 import { municipiosColombia } from '../municipiosColombia.js';
 import { esLlevar, notasSinLlevar, alternarLlevar } from '../llevar.js';
 import { CLAVE_LUPA, NIVELES_LUPA, cambiarNivelLupa, nivelLupaGuardado } from '../lupaMesa.js';
@@ -130,17 +131,20 @@ async function imprimirPrefacturaAsync(pedido) {
   if (!pedido) return;
   const ventana = abrirVentanaVacia(); // debe abrirse ya (sincrono) para que el navegador no bloquee el popup
   const fecha = new Date().toLocaleString('es-CO');
-  const items = pedido.items || [];
+  const items = itemsConPromocion((pedido.items || []).map((it) => ({ ...it, precioUnit: it.precioUnit || 0 })), await promocionesVigentes());
   const filas = items
     .map((it) => {
       const nombre = esc((it.producto?.nombre || it.nombre || '').toUpperCase());
       const cant = it.cantidad;
-      const importe = money((it.precioUnit || 0) * cant);
-      const unit = money(it.precioUnit || 0);
-      return `<tr><td class="c">${cant}</td><td class="n">${nombre}</td><td class="vu">${unit}</td><td class="p">${importe}</td></tr>`;
+      const importe = money(it.precioOriginal * cant);
+      const unit = money(it.precioOriginal);
+      const promo = it.descuento > 0
+        ? `<tr><td></td><td class="n" colspan="2">PROMO ${esc(String(it.promocion || '').toUpperCase())}</td><td class="p">-${money(it.descuento)}</td></tr>`
+        : '';
+      return `<tr><td class="c">${cant}</td><td class="n">${nombre}</td><td class="vu">${unit}</td><td class="p">${importe}</td></tr>${promo}`;
     })
     .join('');
-  const subtotal = items.reduce((s, it) => s + (it.precioUnit || 0) * it.cantidad, 0);
+  const subtotal = items.reduce((s, it) => s + it.totalLinea, 0);
   const propina = Math.round(subtotal * 0.1);
   const total = subtotal + propina;
 

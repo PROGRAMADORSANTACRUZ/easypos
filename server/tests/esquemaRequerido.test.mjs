@@ -13,6 +13,9 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
     CREATE TABLE "Rol" (id SERIAL PRIMARY KEY, nombre TEXT UNIQUE NOT NULL);
     CREATE TABLE "RolPermiso" ("rolId" INT NOT NULL, "permisoId" INT NOT NULL, PRIMARY KEY ("rolId", "permisoId"));
     CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "FacturaDetalle" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "FacturaVentaDetalle" ("Id" UUID PRIMARY KEY);
     INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };

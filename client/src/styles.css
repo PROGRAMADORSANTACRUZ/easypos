@@ -1075,6 +1075,8 @@ tbody tr:last-child td { border-bottom: none; }
   padding-right: 6px;
 }
 .factura-directa-modal .directa-cuenta { border-left: 1px solid var(--border); padding-left: 16px; }
+/* Lineas de promocion (descuento aplicado) en caja y cobro */
+.promo-linea { color: var(--green, #16a34a); font-weight: 600; }
 /* Tarjetas de producto un poco más bajas para ver más productos sin bajar */
 .factura-directa-modal .producto-card:not(.con-foto) { aspect-ratio: 6 / 5; }
 @media (max-width: 700px) {

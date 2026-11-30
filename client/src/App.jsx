@@ -26,6 +26,7 @@ import Categorias from './pages/Categorias.jsx';
 import MediosPago from './pages/MediosPago.jsx';
 import Restaurantes from './pages/Restaurantes.jsx';
 import ListasPrecios from './pages/ListasPrecios.jsx';
+import Promociones from './pages/Promociones.jsx';
 import CrudPage from './components/CrudPage.jsx';
 import { CENTROS_OPERACIONES_CFG, COMPANIAS_CFG, CRUD_ENTIDADES } from './crudConfig.js';
 import Productos from './pages/Productos.jsx';
@@ -608,7 +609,7 @@ export default function App() {
               {puede(user, 'empresa.ver') && <Route path="/parametros/medios-pago" element={<MediosPago />} />}
               {puede(user, 'restaurantes.ver') && <Route path="/plataforma/restaurantes" element={<Restaurantes />} />}
               {CRUD_ENTIDADES.filter((e) => puede(user, `${e.modulo}.ver`)).map((e) => (
-                <Route key={e.ruta} path={e.ruta} element={e.ruta === '/listas-precios' ? <ListasPrecios /> : <CrudPage cfg={e.cfg} />} />
+                <Route key={e.ruta} path={e.ruta} element={e.ruta === '/listas-precios' ? <ListasPrecios /> : e.ruta === '/promociones' ? <Promociones /> : <CrudPage cfg={e.cfg} />} />
               ))}
               {puede(user, 'auditoria.ver') && <Route path="/auditoria" element={<Auditoria />} />}
               {user?.roles?.includes('ADMIN') && <Route path="/admin/mesa-00" element={<SolicitudesMesa00 />} />}

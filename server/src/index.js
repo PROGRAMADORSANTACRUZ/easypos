@@ -40,7 +40,7 @@ import companiasRouter from './routes/companias.js';
 import centrosOperacionesRouter from './routes/centrosOperaciones.js';
 import sucursalesRouter from './routes/sucursales.js';
 import listasPreciosRouter from './routes/listasPrecios.js';
-import promocionesRouter from './routes/promociones.js';
+import promocionesRouter, { listarPromocionesVigentes } from './routes/promociones.js';
 import comisionesRouter from './routes/comisiones.js';
 import remisionesRouter from './routes/remisiones.js';
 import metodosPagoRouter from './routes/metodosPago.js';
@@ -156,6 +156,7 @@ app.use('/api/centros-operaciones', requireAuth, (req, res, next) => {
 }, centrosOperacionesRouter);
 app.use('/api/sucursales', requireAuth, permisoPorMetodo('sucursales'), sucursalesRouter);
 app.use('/api/listas-precios', requireAuth, permisoPorMetodo('listas_precios'), listasPreciosRouter);
+app.get('/api/promociones/vigentes', requireAuth, listarPromocionesVigentes);
 app.use('/api/promociones', requireAuth, permisoPorMetodo('promociones'), promocionesRouter);
 app.use('/api/comisiones', requireAuth, permisoPorMetodo('comisiones'), comisionesRouter);
 app.use('/api/remisiones', requireAuth, permisoPorMetodo('remisiones'), remisionesRouter);
