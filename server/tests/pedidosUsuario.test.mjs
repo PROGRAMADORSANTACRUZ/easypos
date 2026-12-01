@@ -119,6 +119,10 @@ async function entorno(t, { ocupada = false, reportes = true, cocina = true, mes
       update: async ({ data }) => Object.assign(actual, data),
     },
     pedidoItem: {
+      findMany: async ({ where }) => (actual?.id === where.pedidoId ? actual.items : [])
+        .filter((linea) => (where.productoId === undefined || linea.productoId === where.productoId)
+          && (where.cantidadMesa00 === undefined || (linea.cantidadMesa00 || 0) === where.cantidadMesa00))
+        .toSorted((a, b) => a.id - b.id),
       findFirst: async ({ where }) => {
         const item = actual?.id === where.pedidoId && actual.items.find((linea) =>
           (where.id === undefined || linea.id === where.id)
@@ -550,7 +554,33 @@ test('no se entrega desde cocina ni una comanda que cambio tras marcarla lista',
   assert.equal((await solicitar('PUT', '/preparacion-cocina/1/resultado', { estado: 'ENTREGADO' })).status, 400);
   assert.equal((await solicitar('PUT', '/preparacion-cocina/1/listo', {})).status, 200);
   assert.equal((await solicitar('PUT', '/1/items/1', { cantidad: 2 })).status, 200);
+  // Lo despachado se puede entregar; lo agregado despues sigue pendiente en cocina y no se entrega
+  const entrega = await solicitar('POST', '/1/entregar', {});
+  assert.equal(entrega.status, 200);
+  assert.equal(entrega.body.entrega, null);
   assert.equal((await solicitar('POST', '/1/entregar', {})).status, 409);
+});
+
+test('pedir otra vez algo que cocina ya despacho no lo reabre: entra como linea nueva pendiente', async (t) => {
+  const { crear, solicitar, pedidos } = await entorno(t);
+  await crear();
+  const cocina = { 'x-test-user': 'usuario-cocina', 'x-test-name': 'Cocina' };
+  await solicitar('PUT', '/preparacion-cocina/1/items/1/listo', {}, cocina);
+  // Otra Coca-Cola desde el catalogo y otra con el boton "+" sobre la linea ya despachada
+  assert.equal((await solicitar('POST', '/1/items', { productoId: 'producto-prueba', cantidad: 1 })).status, 201);
+  assert.equal((await solicitar('PUT', '/1/items/1', { cantidad: 2 })).status, 200);
+  const [pedido] = pedidos;
+  assert.deepEqual(pedido.items.map((item) => [item.id, item.cantidad]), [[1, 1], [2, 1], [3, 1]]);
+  assert.deepEqual(pedido.preparacion.itemsListos.map((estado) => [estado.pedidoItemId, estado.cantidad]), [[1, 1]]);
+  assert.equal(pedido.preparacion.listo, false);
+  assert.equal(pedido.preparacion.productos, '1x Producto, 1x Producto, 1x Producto');
+  // Una nueva aun sin despachar si se acumula en su propia linea
+  assert.equal((await solicitar('POST', '/1/items', { productoId: 'producto-prueba', cantidad: 1 })).status, 201);
+  assert.deepEqual(pedido.items.map((item) => [item.id, item.cantidad]), [[1, 1], [2, 2], [3, 1]]);
+  // Quitar un plato no devuelve a cocina lo despachado
+  assert.equal((await solicitar('DELETE', '/1/items/3')).status, 200);
+  assert.deepEqual(pedido.preparacion.itemsListos.map((estado) => estado.pedidoItemId), [1]);
+  assert.equal(pedido.preparacion.productos, '1x Producto, 2x Producto');
 });
 
 test('un fallo del historial revierte plato listo y entrega incluida su auditoria', async (t) => {

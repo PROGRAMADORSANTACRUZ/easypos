@@ -83,6 +83,14 @@ function normalizarCantidades(items, productos) {
   return { items: normalizados };
 }
 
+// Lineas que cocina ya marco listas (con la misma cantidad que preparo).
+async function listosDeCocina(tx, pedidoId) {
+  const preparacion = await tx.preparacionCocina.findUnique({ where: { pedidoId } });
+  return Array.isArray(preparacion?.itemsListos) ? preparacion.itemsListos : [];
+}
+const lineaLista = (listos, item) => listos.some((estado) => Number(estado.pedidoItemId) === item.id
+  && Number(estado.cantidad ?? item.cantidad) === item.cantidad);
+
 // Registra la bitacora PedidosMesa (una fila por producto) y actualiza/crea la
 // confirmacion de cocina (PreparacionCocina), reabriendola (listo=false) porque el
 // pedido acaba de crearse o cambiar. Debe llamarse dentro de una transaccion.
@@ -604,9 +612,14 @@ router.post('/:id/items', exigirPermiso('pedidos.editar'), exigirResponsable, wr
       if (!pedido) throw Object.assign(new Error('Pedido no encontrado'), { status: 404 });
       if (cantidadMesa00 > 0) await descontarStockMesa00(tx, String(productoId), cantidadMesa00);
       await validarStockSuficiente(tx, requeridos);
-      const existente = cantidadMesa00 === 0 ? await tx.pedidoItem.findFirst({
-        where: { pedidoId, productoId: String(productoId), cantidadMesa00: 0 },
-      }) : null;
+      // Lo que cocina ya despacho no se reabre: el mismo producto entra como linea nueva si su linea ya esta lista.
+      const listos = await listosDeCocina(tx, pedidoId);
+      const existente = cantidadMesa00 === 0
+        ? (await tx.pedidoItem.findMany({
+          where: { pedidoId, productoId: String(productoId), cantidadMesa00: 0 },
+          orderBy: { id: 'asc' },
+        })).find((item) => !lineaLista(listos, item)) || null
+        : null;
       if (existente) {
         await tx.pedidoItem.update({
           where: { id: existente.id },
@@ -677,8 +690,32 @@ router.put('/:id/items/:itemId', exigirPermiso('pedidos.editar'), exigirResponsa
       if (!cant || cant <= 0) {
         await tx.pedidoItem.delete({ where: { id: itemId } });
       } else {
-        await tx.pedidoItem.update({ where: { id: itemId }, data: { cantidad: cant, cantidadMesa00: cantidadMesa00Restante } });
+        const listos = await listosDeCocina(tx, pedidoId);
+        const despachado = lineaLista(listos, actual);
+        if (despachado && cant > actual.cantidad) {
+          // La linea ya salio de cocina: lo que se suma va en una linea nueva pendiente y la despachada sigue lista.
+          await tx.pedidoItem.create({
+            data: {
+              pedidoId,
+              productoId: actual.productoId,
+              cantidad: cant - actual.cantidad,
+              cantidadMesa00: 0,
+              precioUnit: actual.precioUnit,
+              notas: actual.notas,
+            },
+          });
+        } else {
+          await tx.pedidoItem.update({ where: { id: itemId }, data: { cantidad: cant, cantidadMesa00: cantidadMesa00Restante } });
+          if (despachado) {
+            // Bajar la cantidad de algo ya despachado no lo vuelve a mandar a cocina.
+            await tx.preparacionCocina.update({
+              where: { pedidoId },
+              data: { itemsListos: listos.map((estado) => (Number(estado.pedidoItemId) === itemId ? { ...estado, cantidad: cant } : estado)) },
+            });
+          }
+        }
       }
+      await sincronizarCocina(tx, pedidoId, { soloNuevosItems: true });
     }));
   } catch (e) {
     return res.status(e.status || 409).json({ error: e.message });
@@ -706,6 +743,8 @@ router.delete('/:id/items/:itemId', exigirPermiso('pedidos.editar'), exigirRespo
       await revertirInsumos(tx, requeridos, { documentoReferencia: `Pedido #${actual.pedidoId}` });
     }
     await tx.pedidoItem.delete({ where: { id: itemId } });
+    // Actualiza el resumen de cocina: quitar un plato no reabre los que ya estaban listos.
+    await sincronizarCocina(tx, pedidoId, { soloNuevosItems: true });
   }));
   const pedido = await prisma.pedido.findUnique({ where: { id: Number(req.params.id) }, include: pedidoInclude });
   res.json(pedido);
