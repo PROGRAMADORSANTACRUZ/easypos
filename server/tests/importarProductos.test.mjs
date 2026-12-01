@@ -66,3 +66,28 @@ test('crea los nuevos, actualiza por referencia y deja el kilo con gramos', asyn
   assert.equal(productos[1].iva, 19);
   assert.deepEqual(await importarProductos(prisma, []), { error: 'La plantilla no trae productos.' });
 });
+
+test('el costo del Excel se aplica si viene, se valida y no pisa el costo de un plato con receta', async () => {
+  const { errores } = validarFilasImportacion([{ fila: 2, referencia: '1', producto: 'x', unidad: 'U', precio: 1, costo: 'abc' }]);
+  assert.match(errores[0].error, /costo no válido/);
+  const productos = [
+    { codigo: '1003', nombre: 'PUNTA', precio: 1, costo: 100, esKit: false },
+    { codigo: '2000', nombre: 'BANDEJA', precio: 1, costo: 7000, esKit: true },
+    { codigo: '3000', nombre: 'CHORIZO', precio: 1, costo: 900, esKit: false },
+  ];
+  const tx = {
+    categoria: { findMany: async () => [] },
+    unidadMedida: { findMany: async () => [{ id: 'kg', abreviatura: 'KG', factorConversion: 1000 }, { id: 'u', abreviatura: 'U', factorConversion: 1 }] },
+    producto: {
+      findMany: async ({ where }) => productos.filter((p) => where.codigo.in.includes(p.codigo)),
+      update: async ({ where, data }) => Object.assign(productos.find((p) => p.codigo === where.codigo), data),
+      create: async ({ data }) => { productos.push(data); return data; },
+    },
+  };
+  await importarProductos({ $transaction: (fn) => fn(tx) }, [
+    { referencia: '1003', producto: 'Punta', unidad: 'KG', costo: '$38.500', precio: 54000 },
+    { referencia: '2000', producto: 'Bandeja', unidad: 'U', costo: 1, precio: 30000 },
+    { referencia: '3000', producto: 'Chorizo', unidad: 'U', costo: '', precio: 2500 },
+  ]);
+  assert.deepEqual(productos.map((p) => p.costo), [38500, 7000, 900]);
+});

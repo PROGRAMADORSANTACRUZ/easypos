@@ -1,7 +1,8 @@
 // Importacion masiva de productos desde la plantilla de Excel
-// (Referencia, Producto, Unidad de medida, Categoria, Iva, Precio).
+// (Referencia, Producto, Unidad de medida, Categoria, Iva, Costo, Precio).
 // Crea los productos nuevos y actualiza los que ya existen con la misma referencia.
-// Categoria e Iva son opcionales: vacios no cambian el producto existente (al crear: sin categoria, IVA 0).
+// Categoria, Iva y Costo son opcionales: vacios no cambian el producto existente (al crear: sin categoria, IVA 0, costo 0).
+// El costo de un plato con receta (kit) sale de sus insumos: el del Excel no se le aplica.
 export const MAX_FILAS_IMPORTACION = 3000;
 
 const UNIDADES = {
@@ -49,6 +50,7 @@ export function validarFilasImportacion(filas) {
     const unidad = unidadDeTexto(fila?.unidad);
     const precio = precioDeTexto(fila?.precio);
     const iva = ivaDeTexto(fila?.iva);
+    const costo = String(fila?.costo ?? '').trim() === '' ? undefined : precioDeTexto(fila?.costo);
     const categoria = String(fila?.categoria ?? '').trim().toUpperCase() || undefined;
     const problemas = [];
     if (!referencia) problemas.push('falta la referencia');
@@ -59,13 +61,14 @@ export function validarFilasImportacion(filas) {
     if (!unidad) problemas.push(`unidad "${fila?.unidad ?? ''}" no válida (usa KG o U)`);
     if (precio == null || precio < 0) problemas.push('precio no válido');
     if (iva === null || (iva !== undefined && (iva < 0 || iva > 100))) problemas.push('IVA no válido (usa 0, 5 o 19)');
+    if (costo === null || (costo !== undefined && costo < 0)) problemas.push('costo no válido');
     if (categoria && categoria.length > 100) problemas.push('la categoría tiene más de 100 caracteres');
     if (problemas.length) {
       errores.push({ fila: numero, referencia, error: problemas.join(', ') });
       return;
     }
     vistas.add(referencia);
-    validas.push({ referencia, nombre, unidad, precio, ...(iva !== undefined && { iva }), ...(categoria && { categoria }) });
+    validas.push({ referencia, nombre, unidad, precio, ...(iva !== undefined && { iva }), ...(costo !== undefined && { costo }), ...(categoria && { categoria }) });
   });
   return { validas, errores };
 }
@@ -111,10 +114,10 @@ export async function importarProductos(prisma, filas) {
     await prisma.$transaction(async (tx) => {
       const unidadId = await unidadesParaImportar(tx);
       const categoriaId = await categoriasParaImportar(tx, [...new Set(validas.map((f) => f.categoria).filter(Boolean))]);
-      const existentes = new Set((await tx.producto.findMany({
+      const existentes = new Map((await tx.producto.findMany({
         where: { codigo: { in: validas.map((f) => f.referencia) } },
-        select: { codigo: true },
-      })).map((p) => p.codigo));
+        select: { codigo: true, esKit: true },
+      })).map((p) => [p.codigo, p]));
       for (const fila of validas) {
         const datos = {
           nombre: fila.nombre,
@@ -123,6 +126,7 @@ export async function importarProductos(prisma, filas) {
           // El IVA del Excel manda sobre el impuesto del maestro que tuviera el producto.
           ...(fila.iva !== undefined && { iva: fila.iva, impuestoId: null }),
           ...(fila.categoria && { categoriaId: categoriaId[fila.categoria] }),
+          ...(fila.costo !== undefined && !existentes.get(fila.referencia)?.esKit && { costo: fila.costo }),
         };
         if (existentes.has(fila.referencia)) {
           await tx.producto.update({ where: { codigo: fila.referencia }, data: datos });
