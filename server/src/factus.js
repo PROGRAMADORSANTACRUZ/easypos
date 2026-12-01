@@ -271,7 +271,9 @@ async function enviarYRegistrar(ruta, payload, tipo) {
 export async function crearFacturaFactus(factura) {
   const pagosFactura = await cargarPagosFactura(factura);
   const formas = await formasPagoFactura(factura, pagosFactura);
-  const referenceCode = `${factura.prefijo || 'FEV'}${factura.numeroFactura}`;
+  // Codigo unico por factura: el consecutivo local puede repetirse (p. ej. si se reinicia), y Factus responde con la
+  // factura que ya tenga ese reference_code (CUFE viejo). El id la hace unica y se conserva al reenviar la misma factura.
+  const referenceCode = `${factura.prefijo || 'FEV'}${factura.numeroFactura}-${String(factura.id || '').replace(/-/g, '').slice(0, 8)}`;
   const items = mapearItemsFactus(factura.detalle || []);
   const paymentDetails = ajustarPagosAlTotal(mapearPagosFactus(factura, pagosFactura, formas), totalItemsFactus(items));
   const payload = {
