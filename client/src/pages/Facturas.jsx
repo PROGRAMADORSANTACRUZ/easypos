@@ -196,6 +196,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>Fecha:</b> ${fechaDia} &nbsp; <b>Hora:</b> ${horaDia}</div>
     </div>
     <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroDian(f))}</div>
+    ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
     <div class="info">
       <div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>
       <div><b>Condición de Pago:</b> ${esc(condPago)}</div>
@@ -924,7 +925,8 @@ export default function Facturas({ electronica = true }) {
       const actualizada = await api.post(`/facturas/${f.id}/reenviar-dian`, {});
       setFacturas((fs) => fs.map((x) => (x.id === actualizada.id ? { ...x, ...actualizada } : x)));
       setSel((s) => (s && s.id === actualizada.id ? { ...s, ...actualizada } : s));
-      notify(actualizada.estadoDIAN === 'ACEPTADA' ? 'Factura reportada a la DIAN' : `La DIAN/Factus rechazó el envío: ${actualizada.motivoDian || 'revisa los datos'}`, actualizada.estadoDIAN === 'ACEPTADA' ? 'ok' : 'err');
+      if (actualizada.estadoDIAN === 'PRUEBA') notify('Tipo de documento en modo prueba: la factura no se envía a la DIAN');
+      else notify(actualizada.estadoDIAN === 'ACEPTADA' ? 'Factura reportada a la DIAN' : `La DIAN/Factus rechazó el envío: ${actualizada.motivoDian || 'revisa los datos'}`, actualizada.estadoDIAN === 'ACEPTADA' ? 'ok' : 'err');
     } catch (e) {
       notify(e.message, 'err');
     } finally {
@@ -1940,6 +1942,7 @@ export default function Facturas({ electronica = true }) {
                           {reenviando === f.id ? 'Enviando…' : 'Reintentar'}
                         </button>
                       )}
+                      {f.estadoDIAN === 'PRUEBA' && <span className="badge orange" title="Modo prueba: no se envió a la DIAN">Prueba</span>}
                       {!f.estadoDIAN && <span className="mini" style={{ color: 'var(--muted)' }}>—</span>}
                     </td>}
                     <td className="mini">{new Date(f.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</td>
@@ -1986,6 +1989,9 @@ export default function Facturas({ electronica = true }) {
                       </a>
                     )}
                   </>
+                )}
+                {sel.estadoDIAN === 'PRUEBA' && (
+                  <span className="badge orange">Factura de prueba · no se envió a la DIAN</span>
                 )}
                 {sel.estadoDIAN === 'ERROR' && (
                   <>

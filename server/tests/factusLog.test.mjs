@@ -38,3 +38,37 @@ test('cada envio a Factus deja el payload y la respuesta en los logs de integrac
   assert.match(logs[0].response, /La suma no es igual/);
   assert.match(logs[0].mensaje, /payment_details: La suma no es igual/);
 });
+
+test('un tipo de documento en modo prueba no envia la factura a Factus y la deja como PRUEBA', async () => {
+  process.env.JWT_SECRET ||= 'prueba-factus';
+  const { default: router } = await import('../src/routes/facturas.js');
+  const cabeceras = [];
+  const clave = { companiaCodigo: '004', centroOperacionCodigo: '420', tipoDocumentoCodigo: 'FEV', numeroFactura: 17 };
+  const db = {
+    factura: {
+      findUnique: async () => ({ id: 'f17', tipoDocumentoId: 't1', ...clave, detalle: [], cliente: null }),
+      findUniqueOrThrow: async () => ({ id: 'f17', ...clave }),
+      update: async () => ({ id: 'f17', ...clave }),
+    },
+    facturaCabecera: { update: async ({ data }) => { cabeceras.push(data); return data; } },
+    tipoDocumento: { findUnique: async () => ({ modoPrueba: true }) },
+    auditoria: { create: async () => ({}) },
+    $transaction: async (trabajo) => trabajo(db),
+  };
+  const original = globalThis.fetch;
+  let llamadasFactus = 0;
+  globalThis.fetch = async () => { llamadasFactus += 1; throw new Error('no debe llamar a Factus'); };
+  const handler = router.stack.find((capa) => capa.route?.path === '/:id/reenviar-dian').route.stack[0].handle;
+  try {
+    const respuesta = await new Promise((resolve, reject) => {
+      const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { resolve({ status: this.statusCode, body: b }); } };
+      const req = { params: { id: 'f17' }, body: {}, headers: {}, usuario: { id: 'u1', centrosOperacion: [{ codigo: '420', companiaCodigo: '004', estado: 'Activo' }] } };
+      tenantStorage.run(db, () => handler(req, res, reject));
+    });
+    assert.equal(respuesta.status, 200);
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal(llamadasFactus, 0);
+  assert.deepEqual(cabeceras, [{ estadoDIAN: 'PRUEBA' }]);
+});

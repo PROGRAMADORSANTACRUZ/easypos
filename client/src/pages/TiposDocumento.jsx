@@ -39,6 +39,7 @@ const VACIO = {
   companiaCodigo: '',
   centroOperacionCodigo: '',
   activo: true,
+  modoPrueba: false,
 };
 
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
@@ -116,6 +117,7 @@ export default function TiposDocumento() {
       companiaCodigo: r.companiaCodigo || '',
       centroOperacionCodigo: r.centroOperacionCodigo || '',
       activo: r.activo !== false,
+      modoPrueba: !!r.modoPrueba,
     });
     setModal(true);
   };
@@ -201,6 +203,7 @@ export default function TiposDocumento() {
                         <span className={`badge ${r.esElectronico !== false ? 'green' : 'gray'}`}>
                           {r.esElectronico !== false ? 'Electrónico' : 'No electrónico'}
                         </span>
+                        {r.esElectronico !== false && r.modoPrueba && <span className="badge orange" style={{ marginLeft: 6 }}>Modo prueba</span>}
                       </td>
                       <td>{r.compania ? `${r.compania.codigo} · ${r.compania.razonSocial}` : 'Sin compañía'}</td>
                       <td>{r.centroOperacion ? `${r.centroOperacion.codigo} · ${r.centroOperacion.descripcion}` : 'Sin centro'}</td>
@@ -288,6 +291,27 @@ export default function TiposDocumento() {
                   : 'No: es un documento interno de la empresa, no se envía a la DIAN ni a Factus.'}
               </div>
             </div>
+            {form.esElectronico && (
+              <div
+                className="field"
+                style={{
+                  border: `1px solid ${form.modoPrueba ? 'var(--orange, #B87400)' : 'var(--border-strong)'}`,
+                  borderRadius: 8,
+                  padding: 12,
+                  background: form.modoPrueba ? 'rgba(255,162,23,.12)' : 'var(--panel-2)',
+                }}
+              >
+                <label className="row" style={{ gap: 8, cursor: 'pointer', marginBottom: 4 }}>
+                  <input type="checkbox" checked={!!form.modoPrueba} onChange={(e) => set('modoPrueba', e.target.checked)} />
+                  <b>Modo prueba</b>
+                </label>
+                <div className="mini" style={{ color: 'var(--muted)' }}>
+                  {form.modoPrueba
+                    ? 'Activo: las facturas de este tipo se numeran y guardan, pero NO se envían a Factus ni a la DIAN. Quedan marcadas como "Prueba".'
+                    : 'Inactivo: las facturas se envían a la DIAN normalmente.'}
+                </div>
+              </div>
+            )}
             <div className="grid form-3col">
               <div className="field">
                 <label>Tipo de documento</label>

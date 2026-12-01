@@ -341,6 +341,7 @@ model TipoDocumento {
   diasAvisoVcto       Int?      @default(0)       @map("DiasAvisoVcto")
   tipoIdentificacion  String?   @db.VarChar(50)  @map("TipoIdentificacion")
   activo              Boolean   @default(true)   @map("Activo")
+  modoPrueba          Boolean   @default(false)  @map("ModoPrueba")      // true = no se envia a Factus/DIAN (pruebas)
   companiaCodigo      String?   @db.VarChar(3)   @map("CompaniaCodigo")
   centroOperacionCodigo String? @db.VarChar(10)  @map("CentroOperacionCodigo")
   compania            Compania? @relation(fields: [companiaCodigo], references: [codigo], onDelete: Restrict, onUpdate: Cascade)

@@ -31,6 +31,7 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
     CREATE TABLE "RolPermiso" ("rolId" INT NOT NULL, "permisoId" INT NOT NULL, PRIMARY KEY ("rolId", "permisoId"));
     CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     ${tablasFacturas}
     INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
@@ -44,6 +45,8 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   assert.deepEqual(permisos.rows.map((r) => r.permiso), ['ADMIN:devoluciones.crear', 'ADMIN:devoluciones.ver', 'CAJERO:devoluciones.crear', 'CAJERO:devoluciones.ver']);
   const logo = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Empresa' AND column_name = 'Logo'`);
   assert.equal(logo.rows.length, 1);
+  const modoPrueba = await db.query(`SELECT column_default FROM information_schema.columns WHERE table_name = 'TiposDocumento' AND column_name = 'ModoPrueba'`);
+  assert.equal(modoPrueba.rows[0]?.column_default, 'false');
 });
 
 test('copia las devoluciones ya registradas a la tabla de su factura y su detalle, una sola vez', async () => {
@@ -53,6 +56,7 @@ test('copia las devoluciones ya registradas a la tabla de su factura y su detall
     CREATE TABLE "RolPermiso" ("rolId" INT NOT NULL, "permisoId" INT NOT NULL, PRIMARY KEY ("rolId", "permisoId"));
     CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     ${tablasFacturas}`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };

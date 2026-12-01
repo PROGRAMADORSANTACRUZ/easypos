@@ -272,7 +272,26 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
 
 // Reporta la factura a Factus (DIAN); si falla, la venta local ya quedo hecha y solo se
 // deja estadoDIAN en ERROR para reintentar despues, sin tumbar la respuesta al cajero.
+// Si su tipo de documento esta en modo prueba no se envia: queda con estadoDIAN PRUEBA.
+const INCLUDE_FACTURA_EMITIDA = {
+  pedido: { include: { mesa: true, mesera: true, items: { include: { producto: true } } } },
+  cliente: true,
+  usuario: true,
+  apertura: { include: { caja: true } },
+  compania: true,
+  detalle: { include: { producto: { include: { impuesto: true } } } },
+};
+
+export async function tipoEnModoPrueba(cliente, tipoDocumentoId) {
+  if (!tipoDocumentoId) return false;
+  const tipo = await cliente.tipoDocumento.findUnique({ where: { id: String(tipoDocumentoId) }, select: { modoPrueba: true } });
+  return Boolean(tipo?.modoPrueba);
+}
+
 async function emitirEnFactus(factura) {
+  if (await tipoEnModoPrueba(prisma, factura.tipoDocumentoId)) {
+    return prisma.factura.update({ where: { id: factura.id }, data: { estadoDIAN: 'PRUEBA' }, include: INCLUDE_FACTURA_EMITIDA });
+  }
   try {
     const resp = await crearFacturaFactus(factura);
     const data = resp.data || {};
@@ -284,28 +303,14 @@ async function emitirEnFactus(factura) {
         pdfPath: data.links?.public_url || null,
         estadoDIAN: 'ACEPTADA',
       },
-      include: {
-        pedido: { include: { mesa: true, mesera: true, items: { include: { producto: true } } } },
-        cliente: true,
-        usuario: true,
-        apertura: { include: { caja: true } },
-        compania: true,
-        detalle: { include: { producto: { include: { impuesto: true } } } },
-      },
+      include: INCLUDE_FACTURA_EMITIDA,
     });
   } catch (e) {
     console.error('Factus: fallo al emitir factura', factura.id, e.message, JSON.stringify(e.detalle));
     const actualizada = await prisma.factura.update({
       where: { id: factura.id },
       data: { estadoDIAN: 'ERROR' },
-      include: {
-        pedido: { include: { mesa: true, mesera: true, items: { include: { producto: true } } } },
-        cliente: true,
-        usuario: true,
-        apertura: { include: { caja: true } },
-        compania: true,
-        detalle: { include: { producto: { include: { impuesto: true } } } },
-      },
+      include: INCLUDE_FACTURA_EMITIDA,
     });
     return { ...actualizada, motivoDian: motivoRechazoFactus(e) };
   }

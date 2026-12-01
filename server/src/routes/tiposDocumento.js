@@ -46,6 +46,8 @@ function datosDesdeBody(body, { parcial } = { parcial: false }) {
     companiaCodigo: () => limpiar(body.companiaCodigo),
     centroOperacionCodigo: () => limpiar(body.centroOperacionCodigo),
     activo: () => aBool(body.activo),
+    // En modo prueba las facturas de este tipo se numeran y guardan pero no se envian a Factus/DIAN.
+    modoPrueba: () => aBool(body.modoPrueba),
   };
   const data = {};
   for (const [k, fn] of Object.entries(campos)) {
