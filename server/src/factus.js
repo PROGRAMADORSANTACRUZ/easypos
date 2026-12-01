@@ -138,13 +138,17 @@ export function mapearItemsFactus(detalle) {
     const iva = Number(d.iva) || 0;
     const tieneSnapshotImportes = Number.isFinite(total) && Number.isFinite(Number(d.iva)) && cantidad > 0;
     const baseLinea = total - iva;
-    const precioBase = tieneSnapshotImportes ? baseLinea / cantidad : Number(d.precioUnitario) || 0;
     // La tarifa sale de lo que realmente se cobro en caja (iva/base guardados en la linea), para que el total
     // que calcula Factus coincida con los pagos aunque el producto tenga el impuesto desalineado en el maestro.
     const porcentajeCobrado = tieneSnapshotImportes && baseLinea > 0 ? Math.round(iva / baseLinea * 100) : null;
     const porcentaje = porcentajeCobrado ?? (d.producto
       ? Number(impuesto?.porcentaje ?? d.producto.iva ?? 0)
       : 0);
+    // Factus recalcula base x (1 + tarifa): la base sale del total cobrado y no del IVA redondeado a pesos de la caja,
+    // asi 18.000 con 8% va como 16.666,67 (=> 18.000,00) y no como 16.667 (=> 18.000,36).
+    const precioBase = tieneSnapshotImportes
+      ? total / (1 + porcentaje / 100) / cantidad
+      : Number(d.precioUnitario) || 0;
     const impuestoCoincide = impuesto && Number(impuesto.porcentaje) === porcentaje;
     const codigo = impuestoCoincide
       ? impuesto.codigoDIAN || (tipo === 'INC' ? '04' : '01')
@@ -166,6 +170,27 @@ export function mapearItemsFactus(detalle) {
       ],
     };
   });
+}
+
+// Total que calcula Factus con los items enviados: por linea base (precio x cantidad) mas su impuesto, a centavos.
+export function totalItemsFactus(items) {
+  const centavos = (valor) => Math.round(valor * 100);
+  return items.reduce((suma, item) => {
+    const base = centavos(Number(item.price) * Number(item.quantity));
+    const tarifa = item.taxes?.[0]?.is_excluded ? 0 : Number(item.taxes?.[0]?.rate) || 0;
+    return suma + base + Math.round(base * tarifa / 100);
+  }, 0) / 100;
+}
+
+// Los pagos deben sumar exactamente lo que Factus calcula. Diferencias de centavos por redondeo (hasta $1) se cargan
+// al ultimo pago; una diferencia mayor es un error real y se deja para que Factus la rechace y se vea.
+export function ajustarPagosAlTotal(pagos, total) {
+  if (!pagos.length) return pagos;
+  const suma = pagos.reduce((acumulado, pago) => acumulado + Math.round(Number(pago.amount) * 100), 0);
+  const diferencia = Math.round(total * 100) - suma;
+  if (diferencia === 0 || Math.abs(diferencia) > 100) return pagos;
+  const ultimo = pagos[pagos.length - 1];
+  return [...pagos.slice(0, -1), { ...ultimo, amount: ((Math.round(Number(ultimo.amount) * 100) + diferencia) / 100).toFixed(2) }];
 }
 
 export function mapearPagosFactus(factura, pagosFactura, formas) {
@@ -247,13 +272,14 @@ export async function crearFacturaFactus(factura) {
   const pagosFactura = await cargarPagosFactura(factura);
   const formas = await formasPagoFactura(factura, pagosFactura);
   const referenceCode = `${factura.prefijo || 'FEV'}${factura.numeroFactura}`;
-  const paymentDetails = mapearPagosFactus(factura, pagosFactura, formas);
+  const items = mapearItemsFactus(factura.detalle || []);
+  const paymentDetails = ajustarPagosAlTotal(mapearPagosFactus(factura, pagosFactura, formas), totalItemsFactus(items));
   const payload = {
     reference_code: referenceCode,
     numbering_range_id: Number(process.env.FACTUS_NUMBERING_RANGE_FACTURA) || undefined,
     payment_details: paymentDetails,
     customer: mapearClienteFactus(factura.cliente),
-    items: mapearItemsFactus(factura.detalle || []),
+    items,
   };
   return enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
 }
@@ -262,15 +288,20 @@ export async function crearFacturaFactus(factura) {
 export async function crearNotaCreditoFactus({ nota, factura }) {
   const pagos = await cargarPagosFactura(factura);
   const referenceCode = `NC${nota.id.slice(0, 8)}`;
+  const items = mapearItemsFactus(factura.detalle || []);
+  const paymentDetails = ajustarPagosAlTotal(
+    [{ payment_form: '1', payment_method_code: codigoPagoDian(factura.metodoPago, await formasPagoFactura(factura, pagos)), amount: Number(nota.total).toFixed(2) }],
+    totalItemsFactus(items),
+  );
   const payload = {
     reference_code: referenceCode,
     correction_concept_code: '2', // Anulacion de la factura (motivo generico)
     numbering_range_id: Number(process.env.FACTUS_NUMBERING_RANGE_NOTA_CREDITO) || undefined,
     bill_number: factura.numeroFactus,
     observation: nota.motivo || undefined,
-    payment_details: [{ payment_form: '1', payment_method_code: codigoPagoDian(factura.metodoPago, await formasPagoFactura(factura, pagos)), amount: Number(nota.total).toFixed(2) }],
+    payment_details: paymentDetails,
     customer: mapearClienteFactus(factura.cliente),
-    items: mapearItemsFactus(factura.detalle || []),
+    items,
   };
   return enviarYRegistrar('/v2/credit-notes/validate', payload, `NOTA_CREDITO:${referenceCode}`);
 }

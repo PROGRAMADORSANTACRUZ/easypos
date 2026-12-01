@@ -54,6 +54,19 @@ test('Factus recibe el impuesto que se cobro en caja aunque el maestro del produ
   assert.deepEqual(item.taxes, [{ code: '04', rate: '8.00', is_excluded: false }]);
 });
 
+test('Factus calcula el mismo total que se cobro: la base sale del total y no del IVA redondeado a pesos', async () => {
+  const { totalItemsFactus, ajustarPagosAlTotal } = await import('../src/factus.js');
+  const items = mapearItemsFactus([
+    { productoCodigo: '10625', productoNombre: 'Canasticas', cantidad: 1, precioUnitario: 18000, iva: 1333, total: 18000, producto: { iva: 8, impuesto: { tipo: 'INC', codigoDIAN: '04', porcentaje: 8 } } },
+    { productoCodigo: '10600', productoNombre: 'Propina', cantidad: 1, precioUnitario: 1800, iva: 0, total: 1800 },
+  ]);
+  assert.equal(items[0].price, '16666.67');
+  assert.equal(totalItemsFactus(items), 19800);
+  // Con kilos pueden quedar centavos: el ultimo pago se ajusta solo si la diferencia es de hasta $1
+  assert.deepEqual(ajustarPagosAlTotal([{ amount: '10000.00' }, { amount: '9800.00' }], 19800.36).map((p) => p.amount), ['10000.00', '9800.36']);
+  assert.deepEqual(ajustarPagosAlTotal([{ amount: '19800.00' }], 21000).map((p) => p.amount), ['19800.00']);
+});
+
 test('Factus distribuye pagos sobre total mas propina, incluido credito', () => {
   const contado = mapearPagosFactus(
     { total: 21600, propina: 800, metodoPago: 'EFE' },
