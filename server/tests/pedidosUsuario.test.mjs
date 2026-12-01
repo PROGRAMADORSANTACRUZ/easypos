@@ -244,6 +244,7 @@ async function entorno(t, { ocupada = false, reportes = true, cocina = true, mes
       usuario: req.header('x-test-user') || 'mesero1',
       permisos: req.header('x-test-permisos') ? req.header('x-test-permisos').split(',') : ['pedidos.ver', 'pedidos.crear', 'pedidos.editar', 'pedidos.eliminar', 'pedidos.observaciones', 'mesas.editar', ...(reportes ? ['reportes.ver'] : []), ...(cocina ? ['cocina.ver'] : [])],
       roles: req.header('x-test-role') ? [req.header('x-test-role')] : [],
+      estacionCocinaId: req.header('x-test-estacion') || null,
     };
     tenantStorage.run(db, next);
   });
@@ -575,6 +576,9 @@ test('cada estacion de cocina solo despacha los productos de sus categorias', as
   assert.equal(ajena.status, 403);
   assert.match(ajena.body.error, /Cocina 2 Bar/);
   assert.equal(pedidos[0].preparacion.itemsListos.length, 0);
+  // La estacion asignada al usuario manda sobre la que envie la pantalla
+  const usuarioCocina1 = { ...cocina, 'x-test-estacion': 'e-cocina' };
+  assert.equal((await solicitar('PUT', '/preparacion-cocina/1/items/1/listo', { estacionId: 'e-bar' }, usuarioCocina1)).status, 403);
   assert.equal((await solicitar('PUT', '/preparacion-cocina/1/items/1/listo', { estacionId: 'e-bar' }, cocina)).status, 200);
   assert.equal(pedidos[0].preparacion.listo, true);
 });

@@ -97,6 +97,7 @@ export function requireAuth(req, res, next) {
       usuario: true,
       nombre: true,
       activo: true,
+      estacionCocinaId: true,
       roles: { include: { rol: { include: { permisos: { include: { permiso: true } } } } } },
       mesasMesero: { select: { mesaId: true } },
       centrosOperacion: {
@@ -130,6 +131,7 @@ export function requireAuth(req, res, next) {
       permisos,
       mesaIds: usuario.mesasMesero.map(({ mesaId }) => mesaId),
       centrosOperacion: usuario.centrosOperacion.map(({ centroOperacion }) => centroOperacion),
+      estacionCocinaId: usuario.estacionCocinaId || null,
     };
     req.headers['x-usuario-id'] = usuario.id;
     next();

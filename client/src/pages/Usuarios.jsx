@@ -5,7 +5,7 @@ import { useAuth, useToast } from '../App.jsx';
 import { PageHeader, Modal, Button } from '../components/ui/index.jsx';
 import { resumenMesas } from '../mesasResumen.js';
 
-const uVacio = { nombre: '', usuario: '', correo: '', password: '', roles: [], centrosOperacionCodigos: [], mesaIds: [], activo: true };
+const uVacio = { nombre: '', usuario: '', correo: '', password: '', roles: [], centrosOperacionCodigos: [], mesaIds: [], estacionCocinaId: '', activo: true };
 const normalizarTextoUsuario = (valor) => String(valor ?? '').toUpperCase();
 const mismoConjunto = (a, b) => JSON.stringify([...a].map(String).sort()) === JSON.stringify([...b].map(String).sort());
 
@@ -20,7 +20,8 @@ function usuarioTieneCambios(formulario, original) {
       formulario.centrosOperacionCodigos,
       (original.centrosOperacion || []).filter((centro) => centro.estado === 'Activo').map((centro) => centro.codigo),
     )
-    || !mismoConjunto(formulario.mesaIds, (original.mesasAsignadas || []).map((mesa) => mesa.id));
+    || !mismoConjunto(formulario.mesaIds, (original.mesasAsignadas || []).map((mesa) => mesa.id))
+    || (formulario.estacionCocinaId || '') !== (original.estacionCocinaId || '');
 }
 
 const resumirCentros = (centros) => {
@@ -44,6 +45,7 @@ export default function Usuarios() {
   const [roles, setRoles] = useState([]);
   const [centrosOperacion, setCentrosOperacion] = useState([]);
   const [mesas, setMesas] = useState([]);
+  const [estacionesCocina, setEstacionesCocina] = useState([]);
   const [uForm, setUForm] = useState(uVacio);
   const [editId, setEditId] = useState(null);
   const [modalUsuario, setModalUsuario] = useState(false);
@@ -52,12 +54,14 @@ export default function Usuarios() {
 
   const cargar = async () => {
     try {
-      const [us, rs, centros, mesasDisponibles] = await Promise.all([
+      const [us, rs, centros, mesasDisponibles, impresoras] = await Promise.all([
         api.get('/usuarios'),
         api.get('/roles'),
         api.get('/centros-operaciones'),
         esAdmin ? api.get('/mesas') : Promise.resolve([]),
+        api.get('/impresoras').catch(() => ({ impresoras: [] })),
       ]);
+      setEstacionesCocina((impresoras?.impresoras || []).filter((impresora) => impresora.categoriaIds?.length));
       setUsuarios(us);
       setRoles(rs);
       setCentrosOperacion(centros);
@@ -89,6 +93,7 @@ export default function Usuarios() {
       roles: u.roles || [],
       centrosOperacionCodigos: (u.centrosOperacion || []).filter((centro) => centro.estado === 'Activo').map((centro) => centro.codigo),
       mesaIds: (u.mesasAsignadas || []).map((mesa) => mesa.id),
+      estacionCocinaId: u.estacionCocinaId || '',
       activo: u.activo,
     });
     setModalUsuario(true);
@@ -316,6 +321,16 @@ export default function Usuarios() {
                 {roles.length === 0 && <span className="mini">Sin roles definidos.</span>}
               </div>
             </div>
+            {estacionesCocina.length > 0 && (
+              <div className="field">
+                <label>Estación de cocina</label>
+                <select value={uForm.estacionCocinaId} onChange={(e) => setUForm((form) => ({ ...form, estacionCocinaId: e.target.value }))}>
+                  <option value="">Ninguna (ve todas las estaciones)</option>
+                  {estacionesCocina.map((estacion) => <option key={estacion.id} value={estacion.id}>{estacion.nombre}</option>)}
+                </select>
+                <span className="mini">En la pantalla de Cocina este usuario solo ve y despacha los productos de las categorías de esa estación (configuradas en Impresoras).</span>
+              </div>
+            )}
             {uForm.roles.includes('MESERO') && (
               <div className="field">
                 <div className="row between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>

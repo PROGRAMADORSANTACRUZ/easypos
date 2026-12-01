@@ -82,10 +82,12 @@ router.put('/:pedidoId/items/:pedidoItemId/listo', wrap(async (req, res) => {
         const pedidoItem = pedido.items.find((item) => item.id === pedidoItemId);
         if (!pedidoItem) throw Object.assign(new Error('El plato no pertenece a esta comanda'), { status: 404 });
         // Cada estacion (impresora con sus categorias) solo despacha sus productos; los de categorias sin estacion los despacha cualquiera.
-        if (req.body.estacionId) {
+        // Manda la estacion asignada al usuario; sin ella (p. ej. administrador) se respeta la elegida en pantalla.
+        const estacionId = req.usuario?.estacionCocinaId || req.body.estacionId;
+        if (estacionId) {
           const estaciones = await tx.impresora.findMany({ select: { id: true, nombre: true, categoriaIds: true } });
-          const propia = estaciones.find((estacion) => estacion.id === String(req.body.estacionId));
-          if (!propia) throw Object.assign(new Error('La estación de cocina ya no existe; elígela de nuevo'), { status: 400 });
+          const propia = estaciones.find((estacion) => estacion.id === String(estacionId));
+          if (!propia) throw Object.assign(new Error('La estación de cocina ya no existe; pide al administrador que la revise en tu usuario'), { status: 400 });
           const categoriaId = pedidoItem.producto?.categoriaId;
           const duena = estaciones.find((estacion) => categoriaId && estacion.categoriaIds.includes(categoriaId));
           if (duena && duena.id !== propia.id) {

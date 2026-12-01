@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { useToast } from '../App.jsx';
+import { useAuth, useToast } from '../App.jsx';
 import { LoadingState, EmptyState, Button, Modal } from '../components/ui/index.jsx';
 import { diaColombia } from '../fechaComercial.js';
 import { esLlevar, notasSinLlevar } from '../llevar.js';
@@ -49,9 +49,13 @@ export default function Cocina() {
   const [preparaciones, setPreparaciones] = useState({}); // pedidoId -> preparacion
   const [cocineros, setCocineros] = useState([]);
   const [cocineroId, setCocineroId] = useState('');
-  // Estacion de esta pantalla (impresora con sus categorias); se recuerda en el equipo. '' = todas.
+  // Estacion de esta pantalla (impresora con sus categorias). Si el usuario tiene una asignada, esa manda y no se cambia;
+  // sin estacion asignada (p. ej. administrador) puede filtrar por una desde el selector. '' = todas.
+  const { user } = useAuth();
+  const estacionAsignada = user?.estacionCocinaId || '';
   const [estaciones, setEstaciones] = useState([]);
-  const [estacionId, setEstacionId] = useState(() => localStorage.getItem('cocina.estacion') || '');
+  const [estacionElegida, setEstacionId] = useState(() => localStorage.getItem('cocina.estacion') || '');
+  const estacionId = estacionAsignada || estacionElegida;
   const [cargando, setCargando] = useState(true);
   const [marcando, setMarcando] = useState(null);
   const [historial, setHistorial] = useState([]);
@@ -240,8 +244,12 @@ export default function Cocina() {
           <p className="subtitle" style={{ margin: 0 }}>Comandas de los pedidos abiertos, con sus ingredientes. Toca cada plato cuando esté listo; al tocar el último, la comanda queda terminada.</p>
         </div>
         <div className="page-header__actions">
-          {estaciones.length > 0 && (
-            <select aria-label="Estación de esta pantalla" title="Qué cocina es esta pantalla" value={estacionId} onChange={(e) => elegirEstacion(e.target.value)} style={{ minWidth: 170 }}>
+          {estacionAsignada ? (
+            <span className="badge orange" title="Estación asignada a tu usuario">
+              {estaciones.find((estacion) => estacion.id === estacionAsignada)?.nombre || 'Estación asignada'}
+            </span>
+          ) : estaciones.length > 0 && (
+            <select aria-label="Estación de esta pantalla" title="Ver solo una estación" value={estacionElegida} onChange={(e) => elegirEstacion(e.target.value)} style={{ minWidth: 170 }}>
               <option value="">Todas las estaciones</option>
               {estaciones.map((estacion) => <option key={estacion.id} value={estacion.id}>{estacion.nombre}</option>)}
             </select>

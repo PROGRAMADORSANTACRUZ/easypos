@@ -32,6 +32,7 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
     CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
     ${tablasFacturas}
     INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
@@ -57,6 +58,7 @@ test('copia las devoluciones ya registradas a la tabla de su factura y su detall
     CREATE TABLE "Empresa" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
     ${tablasFacturas}`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };

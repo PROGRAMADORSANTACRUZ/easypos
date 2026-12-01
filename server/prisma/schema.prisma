@@ -39,6 +39,8 @@ model Usuario {
   correo        String?      @db.VarChar(150) @map("Correo")
   passwordHash  String       @map("PasswordHash")
   activo        Boolean      @default(true) @map("Activo")
+  // Estacion de cocina (Impresora con sus categorias) que despacha este usuario; vacio = ve todas.
+  estacionCocinaId String?   @db.Uuid @map("EstacionCocinaId")
   modulosFacturacion String[] @default([]) @map("ModulosFacturacion")
   fechaCreacion DateTime     @default(now()) @map("FechaCreacion")
   roles         UsuarioRol[]

@@ -145,6 +145,15 @@ async function validarCentrosOperacion(codigos, { obligatorio = false } = {}) {
   return { centros, error: null };
 }
 
+// Estacion de cocina del usuario: undefined = no se toca, '' o null = ninguna (ve todas), o el id de una impresora.
+async function validarEstacionCocina(valor) {
+  if (valor === undefined) return { id: undefined };
+  if (valor === null || String(valor).trim() === '') return { id: null };
+  const id = String(valor).trim();
+  const existe = await prisma.impresora.findUnique({ where: { id }, select: { id: true } }).catch(() => null);
+  return existe ? { id } : { error: 'La estación de cocina no existe; elígela de nuevo' };
+}
+
 async function validarMesasAsignadas(mesaIds, roles) {
   if (mesaIds === undefined) {
     return { ids: undefined, error: null };
@@ -173,6 +182,8 @@ async function reemplazarMesasAsignadas(tx, usuarioId, mesaIds) {
 
 router.post('/', soloAdmin, wrap(async (req, res) => {
   const { nombre, usuario, correo, password, roles, centrosOperacionCodigos, mesaIds } = req.body;
+  const estacion = await validarEstacionCocina(req.body.estacionCocinaId);
+  if (estacion.error) return res.status(400).json({ error: estacion.error });
   const nombreNormalizado = normalizarMayusculas(nombre);
   const usuarioNormalizado = normalizarUsuario(usuario);
   const correoNormalizado = correo ? normalizarMayusculas(correo) : correo;
@@ -189,7 +200,7 @@ router.post('/', soloAdmin, wrap(async (req, res) => {
   if (existe) return res.status(409).json({ error: 'Ese usuario ya existe' });
   const creado = await prisma.$transaction(async (tx) => {
     const nuevoUsuario = await tx.usuario.create({
-      data: { nombre: nombreNormalizado, usuario: usuarioNormalizado, correo: correoNormalizado || null, passwordHash: bcrypt.hashSync(password.trim(), 10) },
+      data: { nombre: nombreNormalizado, usuario: usuarioNormalizado, correo: correoNormalizado || null, passwordHash: bcrypt.hashSync(password.trim(), 10), estacionCocinaId: estacion.id ?? null },
     });
     await asignarRoles(nuevoUsuario.id, roles, tx);
     await tx.usuarioCentroOperacion.createMany({
@@ -205,6 +216,8 @@ router.post('/', soloAdmin, wrap(async (req, res) => {
 router.put('/:id', soloAdmin, wrap(async (req, res) => {
   const id = req.params.id;
   const { nombre, usuario, correo, password, activo, roles, centrosOperacionCodigos, mesaIds } = req.body;
+  const estacion = await validarEstacionCocina(req.body.estacionCocinaId);
+  if (estacion.error) return res.status(400).json({ error: estacion.error });
   const nombreNormalizado = nombre === undefined ? undefined : normalizarMayusculas(nombre);
   const usuarioNormalizado = usuario === undefined ? undefined : normalizarUsuario(usuario);
   const correoNormalizado = correo === undefined ? undefined : normalizarMayusculas(correo);
@@ -238,6 +251,7 @@ router.put('/:id', soloAdmin, wrap(async (req, res) => {
         ...(correoNormalizado !== undefined && { correo: correoNormalizado }),
         ...(password !== undefined && password !== '' && { passwordHash: bcrypt.hashSync(password.trim(), 10) }),
         ...(activo !== undefined && { activo }),
+        ...(estacion.id !== undefined && { estacionCocinaId: estacion.id }),
       },
     });
     if (Array.isArray(roles)) {

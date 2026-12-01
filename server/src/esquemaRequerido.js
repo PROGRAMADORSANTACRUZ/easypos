@@ -13,6 +13,7 @@ export const MIGRACIONES_GARANTIZADAS = [
   '20261129200000_promociones_productos',
   '20261130150000_devoluciones_en_facturas',
   '20261201080000_tipo_documento_modo_prueba',
+  '20261201110000_usuario_estacion_cocina',
 ];
 
 const carpetaMigraciones = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'prisma', 'migrations');
