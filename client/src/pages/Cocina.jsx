@@ -49,6 +49,9 @@ export default function Cocina() {
   const [preparaciones, setPreparaciones] = useState({}); // pedidoId -> preparacion
   const [cocineros, setCocineros] = useState([]);
   const [cocineroId, setCocineroId] = useState('');
+  // Estacion de esta pantalla (impresora con sus categorias); se recuerda en el equipo. '' = todas.
+  const [estaciones, setEstaciones] = useState([]);
+  const [estacionId, setEstacionId] = useState(() => localStorage.getItem('cocina.estacion') || '');
   const [cargando, setCargando] = useState(true);
   const [marcando, setMarcando] = useState(null);
   const [historial, setHistorial] = useState([]);
@@ -66,6 +69,19 @@ export default function Cocina() {
   const notify = useToast();
   const audio = useRef(null);
   const itemsAnteriores = useRef(null); // ids de platos pendientes en la consulta anterior
+
+  // Estacion duena de cada categoria y si un plato le toca a esta pantalla (sin estacion: lo despacha cualquiera).
+  const estacionDeCategoria = new Map(estaciones.flatMap((estacion) => estacion.categoriaIds.map((id) => [id, estacion])));
+  const duenaDe = (item) => estacionDeCategoria.get(item.producto?.categoriaId) || null;
+  const esPropio = (item) => !estacionId || !duenaDe(item) || duenaDe(item).id === estacionId;
+  const esPropioRef = useRef(esPropio);
+  esPropioRef.current = esPropio;
+  const elegirEstacion = (id) => {
+    setEstacionId(id);
+    if (id) localStorage.setItem('cocina.estacion', id);
+    else localStorage.removeItem('cocina.estacion');
+    itemsAnteriores.current = null;
+  };
 
   // El navegador solo deja sonar audio despues de que alguien toque la pantalla o una tecla.
   useEffect(() => {
@@ -86,7 +102,8 @@ export default function Cocina() {
 
   // Suena cuando llega una comanda nueva o le agregan platos a una abierta (no en la primera carga).
   const avisarPedidosNuevos = (peds, preps) => {
-    const ids = new Set(peds.filter((p) => esPendiente(preps[p.id])).flatMap((p) => (p.items || []).map((it) => it.id)));
+    const ids = new Set(peds.filter((p) => esPendiente(preps[p.id]))
+      .flatMap((p) => (p.items || []).filter((it) => esPropioRef.current(it)).map((it) => it.id)));
     const hayNuevos = itemsAnteriores.current && [...ids].some((id) => !itemsAnteriores.current.has(id));
     itemsAnteriores.current = ids;
     if (!hayNuevos) return;
@@ -102,12 +119,17 @@ export default function Cocina() {
 
   const cargar = async () => {
     try {
-      const [peds, pendientesPrep, listasPrep, cocs] = await Promise.all([
+      const [peds, pendientesPrep, listasPrep, cocs, configuracionImpresoras] = await Promise.all([
         api.get('/pedidos?estado=ABIERTO'),
         api.get('/preparacion-cocina?listo=0'),
         api.get('/preparacion-cocina?listo=1'),
         api.get('/cocineros').catch(() => []),
+        api.get('/impresoras').catch(() => ({ impresoras: [] })),
       ]);
+      const conCategorias = (configuracionImpresoras?.impresoras || []).filter((impresora) => impresora.categoriaIds?.length);
+      setEstaciones(conCategorias);
+      // La estacion guardada ya no existe (se borro o se quedo sin categorias): la pantalla vuelve a ver todo.
+      setEstacionId((actual) => (actual && !conCategorias.some((estacion) => estacion.id === actual) ? '' : actual));
       const preps = Object.fromEntries([...pendientesPrep, ...listasPrep].map((p) => [p.pedidoId, p]));
       avisarPedidosNuevos(peds, preps);
       setPedidos(peds);
@@ -158,7 +180,7 @@ export default function Cocina() {
   const marcarItemListo = async (pedido, item) => {
     try {
       setMarcando(pedido.id);
-      const preparacion = await api.put(`/preparacion-cocina/${pedido.id}/items/${item.id}/listo`, { cocineroId: cocineroId || null });
+      const preparacion = await api.put(`/preparacion-cocina/${pedido.id}/items/${item.id}/listo`, { cocineroId: cocineroId || null, estacionId: estacionId || null });
       setPreparaciones((actual) => ({ ...actual, [pedido.id]: preparacion }));
       notify(preparacion.listo ? 'Todos los platos de la comanda están listos' : `${item.producto?.nombre || 'Plato'} marcado como listo`);
       await Promise.all([cargar(), cargarHistorial()]);
@@ -188,7 +210,11 @@ export default function Cocina() {
 
   if (cargando) return <LoadingState label="Cargando comandas…" />;
 
-  const pendientes = pedidos.filter((pedido) => esPendiente(preparaciones[pedido.id]))
+  const platoListo = (pedido, item) => (preparaciones[pedido.id]?.itemsListos || []).some((estado) => Number(estado.pedidoItemId) === item.id
+    && Number(estado.cantidad ?? item.cantidad) === item.cantidad);
+  // Con estacion elegida solo aparecen las comandas donde a esta estacion le falta algo por despachar.
+  const pendientes = pedidos.filter((pedido) => esPendiente(preparaciones[pedido.id])
+    && (!estacionId || (pedido.items || []).some((item) => esPropio(item) && !platoListo(pedido, item))))
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   const minutosDe = (pedido) => Math.max(0, Math.floor((ahora - new Date(pedido.createdAt).getTime()) / 60000));
   const conteoSemaforo = Object.fromEntries(SEMAFORO.map((nivel) => [nivel.clase, 0]));
@@ -214,6 +240,12 @@ export default function Cocina() {
           <p className="subtitle" style={{ margin: 0 }}>Comandas de los pedidos abiertos, con sus ingredientes. Toca cada plato cuando esté listo; al tocar el último, la comanda queda terminada.</p>
         </div>
         <div className="page-header__actions">
+          {estaciones.length > 0 && (
+            <select aria-label="Estación de esta pantalla" title="Qué cocina es esta pantalla" value={estacionId} onChange={(e) => elegirEstacion(e.target.value)} style={{ minWidth: 170 }}>
+              <option value="">Todas las estaciones</option>
+              {estaciones.map((estacion) => <option key={estacion.id} value={estacion.id}>{estacion.nombre}</option>)}
+            </select>
+          )}
           <select aria-label="Cocinero responsable" value={cocineroId} onChange={(e) => elegirCocinero(e.target.value)} style={{ minWidth: 160 }}>
             <option value="">Cocinero...</option>
             {cocineros.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -249,20 +281,21 @@ export default function Cocina() {
                     </header>
                     <ul className="cocina-comanda__platos">
                       {p.items.map((it) => {
-                        const listo = (preparaciones[p.id]?.itemsListos || []).some((estado) => Number(estado.pedidoItemId) === it.id
-                          && Number(estado.cantidad ?? it.cantidad) === it.cantidad);
+                        const listo = platoListo(p, it);
+                        const propio = esPropio(it);
+                        const bloqueado = listo || !propio;
                         return (
                           <li key={it.id}>
                             <div
                               role="button"
-                              tabIndex={0}
-                              className={`cocina-plato${listo ? ' cocina-plato--listo' : ''}`}
+                              tabIndex={propio ? 0 : -1}
+                              className={`cocina-plato${listo ? ' cocina-plato--listo' : ''}${propio ? '' : ' cocina-plato--otra'}`}
                               aria-pressed={listo}
-                              aria-disabled={listo || marcando !== null}
-                              aria-label={listo ? `${it.producto?.nombre || 'Plato'} listo` : `Marcar ${it.producto?.nombre || 'plato'} como listo`}
-                              onClick={() => !listo && marcando === null && marcarItemListo(p, it)}
+                              aria-disabled={bloqueado || marcando !== null}
+                              aria-label={!propio ? `${it.producto?.nombre || 'Plato'}: lo despacha ${duenaDe(it)?.nombre}` : listo ? `${it.producto?.nombre || 'Plato'} listo` : `Marcar ${it.producto?.nombre || 'plato'} como listo`}
+                              onClick={() => !bloqueado && marcando === null && marcarItemListo(p, it)}
                               onKeyDown={(e) => {
-                                if ((e.key === 'Enter' || e.key === ' ') && !listo && marcando === null) {
+                                if ((e.key === 'Enter' || e.key === ' ') && !bloqueado && marcando === null) {
                                   e.preventDefault();
                                   marcarItemListo(p, it);
                                 }
@@ -272,6 +305,7 @@ export default function Cocina() {
                                 <span className="cocina-plato__cantidad">{it.cantidad}x</span> {it.producto?.nombre}
                                 {esLlevar(it.notas) && <span className="badge-llevar">LLEVAR</span>}
                                 {it.cantidadMesa00 > 0 && <span className="badge blue">Mesa 00 ×{it.cantidadMesa00}</span>}
+                                {!propio && <span className="badge gray">{duenaDe(it)?.nombre}</span>}
                               </strong>
                               {notasSinLlevar(it.notas) && <span className="cocina-nota"><b>Obs:</b> {notasSinLlevar(it.notas)}</span>}
                               {it.producto?.componentes?.length > 0 && (

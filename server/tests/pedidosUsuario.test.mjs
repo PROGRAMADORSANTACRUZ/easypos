@@ -73,7 +73,7 @@ test('el historial SQL conserva eventos, exige motivo y rechaza modificar o borr
   } finally { await db.close(); }
 });
 
-async function entorno(t, { ocupada = false, reportes = true, cocina = true, mesa00Stock = 0, mesasAsignadas = {} } = {}) {
+async function entorno(t, { ocupada = false, reportes = true, cocina = true, mesa00Stock = 0, mesasAsignadas = {}, estaciones = [] } = {}) {
   const responsables = new Map();
   const propietariosMesa = new Map(Object.entries(mesasAsignadas).map(([mesaId, usuarioId]) => [Number(mesaId), usuarioId]));
   const pedidos = [];
@@ -204,6 +204,7 @@ async function entorno(t, { ocupada = false, reportes = true, cocina = true, mes
       count: async () => 0,
     },
     cocinero: { findUnique: async ({ where }) => ({ id: where.id, nombre: 'Cocinero prueba', activo: true }) },
+    impresora: { findMany: async () => estaciones },
     auditoria: {
       findFirst: async ({ where }) => auditorias.toReversed().find((fila) => fila.entidadId === where.entidadId
         && (!where.accion?.in || where.accion.in.includes(fila.accion))) || null,
@@ -561,6 +562,22 @@ test('no se entrega desde cocina ni una comanda que cambio tras marcarla lista',
   assert.equal((await solicitar('POST', '/1/entregar', {})).status, 409);
 });
 
+test('cada estacion de cocina solo despacha los productos de sus categorias', async (t) => {
+  const estaciones = [
+    { id: 'e-cocina', nombre: 'Cocina 1', categoriaIds: ['cat-platos'] },
+    { id: 'e-bar', nombre: 'Cocina 2 Bar', categoriaIds: ['cat-bebidas'] },
+  ];
+  const { crear, solicitar, pedidos } = await entorno(t, { estaciones });
+  await crear();
+  pedidos[0].items[0].producto.categoriaId = 'cat-bebidas';
+  const cocina = { 'x-test-user': 'usuario-cocina', 'x-test-name': 'Cocina' };
+  const ajena = await solicitar('PUT', '/preparacion-cocina/1/items/1/listo', { estacionId: 'e-cocina' }, cocina);
+  assert.equal(ajena.status, 403);
+  assert.match(ajena.body.error, /Cocina 2 Bar/);
+  assert.equal(pedidos[0].preparacion.itemsListos.length, 0);
+  assert.equal((await solicitar('PUT', '/preparacion-cocina/1/items/1/listo', { estacionId: 'e-bar' }, cocina)).status, 200);
+  assert.equal(pedidos[0].preparacion.listo, true);
+});
 test('pedir otra vez algo que cocina ya despacho no lo reabre: entra como linea nueva pendiente', async (t) => {
   const { crear, solicitar, pedidos } = await entorno(t);
   await crear();

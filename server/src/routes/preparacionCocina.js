@@ -81,6 +81,17 @@ router.put('/:pedidoId/items/:pedidoItemId/listo', wrap(async (req, res) => {
         if (!pedido) throw Object.assign(new Error('Pedido no encontrado'), { status: 404 });
         const pedidoItem = pedido.items.find((item) => item.id === pedidoItemId);
         if (!pedidoItem) throw Object.assign(new Error('El plato no pertenece a esta comanda'), { status: 404 });
+        // Cada estacion (impresora con sus categorias) solo despacha sus productos; los de categorias sin estacion los despacha cualquiera.
+        if (req.body.estacionId) {
+          const estaciones = await tx.impresora.findMany({ select: { id: true, nombre: true, categoriaIds: true } });
+          const propia = estaciones.find((estacion) => estacion.id === String(req.body.estacionId));
+          if (!propia) throw Object.assign(new Error('La estación de cocina ya no existe; elígela de nuevo'), { status: 400 });
+          const categoriaId = pedidoItem.producto?.categoriaId;
+          const duena = estaciones.find((estacion) => categoriaId && estacion.categoriaIds.includes(categoriaId));
+          if (duena && duena.id !== propia.id) {
+            throw Object.assign(new Error(`${pedidoItem.producto?.nombre || 'Este producto'} lo despacha ${duena.nombre}`), { status: 403 });
+          }
+        }
         if (cocineroId && (!Number.isSafeInteger(Number(cocineroId)) || Number(cocineroId) <= 0)) {
           throw Object.assign(new Error('Cocinero inválido'), { status: 400 });
         }
