@@ -1248,9 +1248,25 @@ export default function Facturas({ electronica = true }) {
   const categoriaActiva = categoriasMenu.includes(filtroCat) ? filtroCat : categoriasMenu[0] || '';
   const textoBusqueda = busquedaProd.trim().toLowerCase();
   const productosMenu = productos.filter((p) => {
-    if (textoBusqueda) return p.nombre.toLowerCase().includes(textoBusqueda) || (p.codigo || '').toLowerCase().includes(textoBusqueda);
+    if (textoBusqueda) {
+      return p.nombre.toLowerCase().includes(textoBusqueda) || (p.codigo || '').toLowerCase().includes(textoBusqueda)
+        || (p.codigoBarras || '').toLowerCase().includes(textoBusqueda);
+    }
     return (p.categoria?.nombre || 'Sin categoría') === categoriaActiva;
   });
+
+  // Enter en el buscador (o el lector de codigo de barras, que digita el codigo y Enter): agrega el producto
+  // cuyo codigo de barras o referencia coincide exacto; si la busqueda deja un solo producto, agrega ese.
+  const agregarPorCodigo = () => {
+    const texto = busquedaProd.trim().toLowerCase();
+    if (!texto) return;
+    const exacto = productos.find((p) => (p.codigoBarras || '').trim().toLowerCase() === texto)
+      || productos.find((p) => (p.codigo || '').trim().toLowerCase() === texto);
+    const producto = exacto || (productosMenu.length === 1 ? productosMenu[0] : null);
+    if (!producto) return notify(productosMenu.length ? 'Hay varios productos con ese texto: tócalo en la lista' : `No hay ningún producto con el código ${busquedaProd.trim()}`, 'err');
+    agregarDirecta(producto);
+    setBusquedaProd('');
+  };
 
   // Propina de la venta directa: sugerida al 10% mientras no se digite otra.
   const propDirecta = sinPropinaDirecta ? 0 : propinaDirecta !== '' ? Math.max(0, Number(propinaDirecta) || 0) : sugPropina(totalProductosDirecta);
@@ -2174,9 +2190,11 @@ export default function Facturas({ electronica = true }) {
               <div className="directa-menu">
                 <input
                   className="cliente-picker-search"
-                  placeholder="Buscar producto…"
+                  placeholder="Buscar producto o escanear código de barras…"
                   value={busquedaProd}
                   onChange={(e) => setBusquedaProd(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregarPorCodigo(); } }}
+                  autoFocus
                 />
                 <div className="menu-cats">
                   {categoriasMenu.map((c) => (

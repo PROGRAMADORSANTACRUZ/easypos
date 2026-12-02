@@ -137,10 +137,23 @@ router.post('/categorias/:id/probar-impresora', wrap(async (req, res) => {
   res.json({ ok: true, comandasImpresion });
 }));
 
+// El codigo de barras identifica un solo producto (el lector lo agrega directo a la factura).
+async function codigoBarrasEnUso(codigoBarras, exceptoId) {
+  const codigo = String(codigoBarras ?? '').trim();
+  if (!codigo) return null;
+  const otro = await prisma.producto.findFirst({
+    where: { codigoBarras: codigo, ...(exceptoId && { id: { not: exceptoId } }) },
+    select: { nombre: true },
+  });
+  return otro?.nombre || null;
+}
+
 // Crear producto (opcionalmente con receta de kit)
 // body: { nombre, precio, codigo?, codigoBarras?, descripcion?, costo?, impuestoId?, iva?, unidadId?, stockMinimo?, categoriaId?, componentes?: [{ itemId, cantidad }] }
 router.post('/', wrap(async (req, res) => {
   const { nombre, precio, codigo, codigoBarras, descripcion, costo, impuestoId, iva, unidadId, stockMinimo, categoriaId, foto, componentes = [] } = req.body;
+  const repetido = await codigoBarrasEnUso(codigoBarras);
+  if (repetido) return res.status(409).json({ error: `El código de barras ya lo tiene ${repetido}` });
   try {
     // Si viene un impuesto del maestro DIAN, su porcentaje manda sobre el IVA suelto
     let ivaFinal = Number(iva) || 0;
@@ -187,6 +200,8 @@ router.post('/', wrap(async (req, res) => {
 router.put('/:id', wrap(async (req, res) => {
   const id = String(req.params.id);
   const { nombre, precio, codigo, codigoBarras, descripcion, costo, impuestoId, iva, unidadId, stockMinimo, categoriaId, activo, foto, componentes } = req.body;
+  const repetido = await codigoBarrasEnUso(codigoBarras, id);
+  if (repetido) return res.status(409).json({ error: `El código de barras ya lo tiene ${repetido}` });
 
   // Si viene impuestoId, su porcentaje manda sobre el IVA suelto
   let ivaSync;
