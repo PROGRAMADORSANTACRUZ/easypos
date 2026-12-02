@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
-import { diaColombia, inicioDiaColombia, finDiaColombia } from '../fechaColombia.js';
+import { diaColombia, inicioDiaColombia, finDiaColombia, rangoDiasColombia } from '../fechaColombia.js';
 import { filtroHistorialPedidos, estadoActualPedido, estadoAntesDeReenvio } from '../historialPedidos.js';
 import { camposMetodoPago, camposValorPago, desglosarFactura } from '../pagosFactura.js';
 import { efectivoDeFactura } from './aperturas.js';
@@ -616,6 +616,40 @@ router.get('/cocina', wrap(async (req, res) => {
     listo: f.listo,
     fechaListo: f.fechaListo,
   })));
+}));
+
+// Trazabilidad de pre-cuentas: cada prefactura impresa y en que termino su pedido (facturado, cancelado o abierto).
+// Filtro ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD (dias de Colombia).
+router.get('/prefacturas', wrap(async (req, res) => {
+  const fecha = rangoDiasColombia(req.query.desde, req.query.hasta);
+  const filas = await prisma.prefacturaImpresa.findMany({
+    where: fecha ? { fecha } : undefined,
+    orderBy: { consecutivo: 'desc' },
+    take: 5000,
+  }).catch((error) => { if (error?.code === 'P2021') return []; throw error; });
+  const ids = [...new Set(filas.map((fila) => fila.pedidoId))];
+  const pedidos = ids.length ? await prisma.pedido.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true, estado: true,
+      facturas: { select: { prefijo: true, numeroFactura: true } },
+      facturasVenta: { select: { prefijo: true, numeroFactura: true } },
+    },
+  }) : [];
+  const porPedido = new Map(pedidos.map((pedido) => [pedido.id, pedido]));
+  // Cuantas veces se imprimio la pre-cuenta de cada pedido (para detectar reimpresiones).
+  const veces = new Map();
+  for (const fila of filas) veces.set(fila.pedidoId, (veces.get(fila.pedidoId) || 0) + 1);
+  res.json(filas.map((fila) => {
+    const pedido = porPedido.get(fila.pedidoId);
+    const facturas = [...(pedido?.facturas || []), ...(pedido?.facturasVenta || [])].map((f) => `${f.prefijo || ''}${f.numeroFactura}`);
+    return {
+      ...fila,
+      estadoPedido: pedido?.estado || 'ELIMINADO',
+      facturas,
+      impresionesPedido: veces.get(fila.pedidoId),
+    };
+  }));
 }));
 
 router.get('/historial-pedidos', wrap(async (req, res) => {

@@ -20,6 +20,7 @@ import { PanelBascula, useBascula } from '../components/Bascula.jsx';
 import { cantidadDesdePeso, esProductoPesable } from '../bascula.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
+import { registrarPrefactura } from '../prefacturas.js';
 
 // Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
 function numeroDian(f) {
@@ -289,6 +290,7 @@ async function imprimirPrefactura(pedido) {
   const subtotal = items.reduce((s, it) => s + it.totalLinea, 0);
   const propina = sugPropina(subtotal);
   const total = subtotal + propina;
+  const numeroPrefactura = await registrarPrefactura(pedido, items, { subtotal, propina, total, origen: 'CAJA' });
   const esDomi = pedido.tipo === 'DOMICILIO';
   const cliente = pedido.clienteRel?.nombre || pedido.cliente || 'Consumidor Final';
 
@@ -325,6 +327,7 @@ async function imprimirPrefactura(pedido) {
     <div class="sub">Pre-cuenta (no válida como factura)</div>
     <hr class="hr" />
     <div class="meta">
+      ${numeroPrefactura ? `<div><b>Prefactura N° ${numeroPrefactura}</b></div>` : ''}
       <div>${fecha}</div>
       <div>${esDomi
         ? `Domicilio · Pedido #${pedido.id}`

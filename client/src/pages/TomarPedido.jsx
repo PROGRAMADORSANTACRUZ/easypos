@@ -8,6 +8,7 @@ import { useAuth, useToast } from '../App.jsx';
 import { LoadingState, overlayCierre, Modal, Button } from '../components/ui/index.jsx';
 import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, logoImpresion } from '../print.js';
 import { itemsConPromocion, promocionesVigentes } from '../promociones.js';
+import { registrarPrefactura } from '../prefacturas.js';
 import { municipiosColombia } from '../municipiosColombia.js';
 import { esLlevar, notasSinLlevar, alternarLlevar } from '../llevar.js';
 import { CLAVE_LUPA, NIVELES_LUPA, cambiarNivelLupa, nivelLupaGuardado } from '../lupaMesa.js';
@@ -147,6 +148,7 @@ async function imprimirPrefacturaAsync(pedido) {
   const subtotal = items.reduce((s, it) => s + it.totalLinea, 0);
   const propina = Math.round(subtotal * 0.1);
   const total = subtotal + propina;
+  const numeroPrefactura = await registrarPrefactura(pedido, items, { subtotal, propina, total, origen: 'MESERA' });
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>PRE-CUENTA</title>
   <style>
@@ -176,6 +178,7 @@ async function imprimirPrefacturaAsync(pedido) {
     ${await (async () => { const logo = await logoImpresion(); return logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''; })()}
     <div class="titulo">Pre-cuenta</div>
     <div class="meta">
+      ${numeroPrefactura ? `<div><b>Prefactura N°:</b> ${numeroPrefactura}</div>` : ''}
       <div><b>Mesa:</b> ${pedido.mesa?.numero ?? ''}</div>
       <div><b>Mesera:</b> ${pedido.mesera?.nombre ?? ''}</div>
       <div><b>Pedido #:</b> ${pedido.id ?? ''}</div>

@@ -142,6 +142,7 @@ const REPORTES_NAV = [
   { id: 'pedidos-mesa', nombre: 'Pedidos por mesa' },
   { id: 'historial-pedidos', nombre: 'Historial de pedidos' },
   { id: 'cocina', nombre: 'Preparación de cocina' },
+  { id: 'prefacturas', nombre: 'Prefacturas impresas (trazabilidad)' },
 ];
 
 // Módulos agrupados por categoría para un navbar compacto tipo acordeón

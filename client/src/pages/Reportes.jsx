@@ -70,6 +70,7 @@ const REPORTES = [
   { id: 'pedidos-mesa', nombre: 'Pedidos por mesa' },
   { id: 'historial-pedidos', nombre: 'Historial de pedidos' },
   { id: 'cocina', nombre: 'Preparación de cocina' },
+  { id: 'prefacturas', nombre: 'Prefacturas impresas (trazabilidad)' },
 ];
 // Reportes que consultan su propio endpoint en lugar del reporte general de ventas.
 const REPORTES_PROPIOS = ['historial-pedidos', 'resumen-facturas-notas', 'revision-diaria-pdv', 'movimientos-caja', 'recogidas-caja', 'documentos-caja'];
@@ -167,6 +168,7 @@ export default function Reportes() {
   const [rep, setRep] = useState(null);
   const [pedidosMesa, setPedidosMesa] = useState([]);
   const [cocina, setCocina] = useState([]);
+  const [prefacturas, setPrefacturas] = useState([]);
   const [searchParams] = useSearchParams();
   const sel = searchParams.get('r') || 'totales';
   const hoy = diaColombia(new Date());
@@ -356,6 +358,7 @@ export default function Reportes() {
     api.get(`/reportes${qs ? `?${qs}` : ''}`).then(setRep).catch((e) => notify(e.message, 'err'));
     api.get(`/reportes/pedidos-mesa${qs ? `?${qs}` : ''}`).then(setPedidosMesa).catch(() => setPedidosMesa([]));
     api.get(`/reportes/cocina${qs ? `?${qs}` : ''}`).then(setCocina).catch(() => setCocina([]));
+    api.get(`/reportes/prefacturas${qs ? `?${qs}` : ''}`).then(setPrefacturas).catch(() => setPrefacturas([]));
   };
 
   const limpiar = () => {
@@ -371,6 +374,7 @@ export default function Reportes() {
     api.get(`/reportes?desde=${hoy}&hasta=${hoy}`).then(setRep).catch((e) => notify(e.message, 'err'));
     api.get(`/reportes/pedidos-mesa?desde=${hoy}&hasta=${hoy}`).then(setPedidosMesa).catch(() => setPedidosMesa([]));
     api.get(`/reportes/cocina?desde=${hoy}&hasta=${hoy}`).then(setCocina).catch(() => setCocina([]));
+    api.get(`/reportes/prefacturas?desde=${hoy}&hasta=${hoy}`).then(setPrefacturas).catch(() => setPrefacturas([]));
   };
 
   useEffect(() => {
@@ -589,6 +593,16 @@ export default function Reportes() {
             c.productos || '',
             c.cocinero || '-',
             c.listo ? 'Sí' : 'No',
+          ]),
+        };
+      case 'prefacturas':
+        return {
+          columnas: ['N°', 'Fecha', 'Pedido', 'Mesa', 'Mesera', 'Imprimió', 'Origen', 'Productos', 'Subtotal', 'Descuento', 'Propina', 'Total', 'Estado pedido', 'Factura', 'Impresiones del pedido'],
+          filas: prefacturas.map((p) => [
+            p.consecutivo, fechaHoraColombia(p.fecha), p.pedidoId, p.mesaNumero != null ? `Mesa ${p.mesaNumero}` : p.tipoPedido,
+            p.meseraNombre || '', p.usuarioNombre || '', p.origen === 'MESERA' ? 'Mesera' : 'Caja', p.productos,
+            money(p.subtotal), money(p.descuento), money(p.propina), money(p.total),
+            p.estadoPedido, p.facturas.join(', '), p.impresionesPedido,
           ]),
         };
       default:
@@ -1086,6 +1100,46 @@ export default function Reportes() {
             </tbody>
           </table>
         );
+      case 'prefacturas': {
+        if (prefacturas.length === 0) return <p className="empty">Sin prefacturas impresas en el periodo.</p>;
+        const estadoPedido = (p) => (p.estadoPedido === 'FACTURADO'
+          ? <span className="badge green">Facturado {p.facturas.join(', ')}</span>
+          : p.estadoPedido === 'CANCELADO' ? <span className="badge red">Cancelado</span>
+            : p.estadoPedido === 'ABIERTO' ? <span className="badge orange">Abierto</span>
+              : <span className="badge gray">{p.estadoPedido}</span>);
+        return (
+          <>
+            <p className="mini" style={{ marginTop: 0 }}>
+              {prefacturas.length} prefactura(s) · {money(prefacturas.reduce((s, p) => s + p.total, 0))} en total.
+              Las reimpresiones de un mismo pedido aparecen marcadas para revisarlas.
+            </p>
+            <table>
+              <thead><tr><th>N°</th><th>Fecha</th><th>Pedido</th><th>Mesera</th><th>Imprimió</th><th>Productos</th><th style={{ textAlign: 'right' }}>Total</th><th>Pedido terminó</th></tr></thead>
+              <tbody>
+                {prefacturas.map((p) => (
+                  <tr key={p.consecutivo}>
+                    <td style={{ fontWeight: 700 }}>{p.consecutivo}</td>
+                    <td className="mini" style={{ whiteSpace: 'nowrap' }}>{fechaHoraColombia(p.fecha)}</td>
+                    <td>
+                      #{p.pedidoId} · {p.mesaNumero != null ? `Mesa ${p.mesaNumero}` : p.tipoPedido}
+                      {p.impresionesPedido > 1 && <div><span className="badge orange" title="La pre-cuenta de este pedido se imprimió varias veces">Impresa {p.impresionesPedido} veces</span></div>}
+                    </td>
+                    <td>{p.meseraNombre || '—'}</td>
+                    <td>{p.usuarioNombre || '—'}<div className="mini">{p.origen === 'MESERA' ? 'Mesera' : 'Caja'}</div></td>
+                    <td className="mini">{p.productos}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                      {money(p.total)}
+                      {p.descuento > 0 && <div className="mini">Desc. −{money(p.descuento)}</div>}
+                      {p.propina > 0 && <div className="mini">Propina {money(p.propina)}</div>}
+                    </td>
+                    <td>{estadoPedido(p)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        );
+      }
       default: return null;
     }
   };

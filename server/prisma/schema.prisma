@@ -752,6 +752,27 @@ model PedidoMesa {
   @@map("PedidosMesa")
 }
 
+// Trazabilidad: cada pre-cuenta (prefactura) impresa, con lo que mostro al cliente. Es una copia: no depende del pedido.
+model PrefacturaImpresa {
+  consecutivo   Int      @id @default(autoincrement()) @map("Consecutivo")
+  pedidoId      Int      @map("PedidoId")
+  tipoPedido    String   @db.VarChar(20) @map("TipoPedido")
+  mesaNumero    Int?     @map("MesaNumero")
+  meseraNombre  String?  @db.VarChar(150) @map("MeseraNombre")
+  origen        String   @db.VarChar(20) @map("Origen") // MESERA (toma de pedidos) | CAJA (facturacion)
+  usuarioId     String?  @db.Uuid @map("UsuarioId")
+  usuarioNombre String?  @db.VarChar(150) @map("UsuarioNombre")
+  productos     String   @map("Productos")
+  subtotal      Float    @map("Subtotal")
+  descuento     Float    @default(0) @map("Descuento")
+  propina       Float    @default(0) @map("Propina")
+  total         Float    @map("Total")
+  fecha         DateTime @default(now()) @map("Fecha")
+
+  @@index([fecha])
+  @@index([pedidoId])
+  @@map("PrefacturasImpresas")
+}
 // Confirmacion de cocina: un registro por pedido que se marca "listo" cuando el
 // cocinero termina de preparar todos los platos de esa mesa.
 model PreparacionCocina {
