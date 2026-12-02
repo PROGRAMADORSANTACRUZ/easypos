@@ -32,6 +32,19 @@ test('calcula los cuatro tipos por unidad y por kilo', () => {
   assert.equal(descuentoPromocion({ tipo: 'PORCENTAJE', valor: 150 }, 1000, 1), 1000);
 });
 
+test('rango de cantidad: aplica desde el minimo y solo descuenta hasta el tope', () => {
+  // Aguacate a 13.000/kg, 20% desde 2 hasta 5 kg
+  const promo = { tipo: 'PORCENTAJE', valor: 20, cantidadMinima: 2, cantidadMaxima: 5 };
+  assert.equal(descuentoPromocion(promo, 13000, 1.5), 0);
+  assert.equal(descuentoPromocion(promo, 13000, 3), 7800);
+  assert.equal(descuentoPromocion(promo, 13000, 7), 13000); // 5 kg con descuento; los 2 restantes a precio normal
+  assert.equal(descuentoPromocion({ tipo: 'PRECIO_ESPECIAL', valor: 10000, cantidadMaxima: 2 }, 13000, 3), 6000);
+  assert.equal(descuentoPromocion({ tipo: 'LLEVA_PAGA', cantidadLleva: 2, cantidadPaga: 1, cantidadMaxima: 4 }, 5000, 6), 10000);
+  assert.match(datosPromocion({ nombre: 'P', productoIds: [CARNE.id], tipo: 'PORCENTAJE', valor: 20, cantidadMinima: 5, cantidadMaxima: 2 }).error, /hasta/);
+  const { datos } = datosPromocion({ nombre: 'P', productoIds: [CARNE.id], tipo: 'PORCENTAJE', valor: 20, cantidadMinima: '2', cantidadMaxima: '5' });
+  assert.deepEqual([datos.cantidadMinima, datos.cantidadMaxima], [2, 5]);
+});
+
 test('respeta fechas, dias de la semana y franja horaria de Colombia', () => {
   const base = { activo: true, tipo: 'PORCENTAJE', valor: 10 };
   assert.equal(promocionVigente({ ...base, fechaInicio: '2026-12-01', fechaFin: '2026-12-01' }, MARTES_1530), true);

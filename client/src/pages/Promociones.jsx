@@ -14,12 +14,26 @@ const AYUDA = {
   DESDE_CANTIDAD: 'Desde cierta cantidad (unidades o kilos) el precio baja. Ej. desde 2 kg a $38.000 el kg.',
 };
 const VACIO = {
-  nombre: '', tipo: 'PORCENTAJE', valor: '', cantidadLleva: '', cantidadPaga: '', cantidadMinima: '',
+  nombre: '', tipo: 'PORCENTAJE', valor: '', cantidadLleva: '', cantidadPaga: '', cantidadMinima: '', cantidadMaxima: '',
   productoIds: [], categoriaIds: [], diasSemana: [], horaInicio: '', horaFin: '', fechaInicio: '', fechaFin: '', activo: true,
 };
 const soloFecha = (v) => (v ? String(v).slice(0, 10) : '');
 
+// Rango de cantidad de la promocion (unidades o kg).
+function rango(p) {
+  const desde = Number(p.cantidadMinima) || 0;
+  const hasta = Number(p.cantidadMaxima) || 0;
+  if (desde && hasta) return `, de ${desde} a ${hasta}`;
+  if (hasta) return `, hasta ${hasta}`;
+  if (desde && p.tipo !== 'DESDE_CANTIDAD') return `, desde ${desde}`;
+  return '';
+}
+
 function describir(p) {
+  return describirTipo(p) + rango(p);
+}
+
+function describirTipo(p) {
   if (p.tipo === 'PORCENTAJE') return `${Number(p.valor)}% de descuento`;
   if (p.tipo === 'PRECIO_ESPECIAL') return `Precio especial ${money(p.valor)}`;
   if (p.tipo === 'LLEVA_PAGA') return `Lleva ${p.cantidadLleva} paga ${p.cantidadPaga}`;
@@ -89,6 +103,7 @@ export default function Promociones() {
       cantidadLleva: p.cantidadLleva ?? '',
       cantidadPaga: p.cantidadPaga ?? '',
       cantidadMinima: p.cantidadMinima ?? '',
+      cantidadMaxima: p.cantidadMaxima ?? '',
       productoIds: (p.productoIds || []).map(String),
       categoriaIds: (p.categoriaIds || []).map(String),
       diasSemana: p.diasSemana || [],
@@ -214,6 +229,18 @@ export default function Promociones() {
                 </>
               )}
             </div>
+
+            <div className="grid form-2col" style={{ gap: 12 }}>
+              {t !== 'DESDE_CANTIDAD' && (
+                <div className="field"><label>Desde (unidades o kg, opcional)</label>
+                  <input type="number" min="0.001" step="0.001" placeholder="Ej. 2" value={form.cantidadMinima} onChange={(e) => set('cantidadMinima', e.target.value)} /></div>
+              )}
+              <div className="field"><label>Hasta (unidades o kg, opcional)</label>
+                <input type="number" min="0.001" step="0.001" placeholder="Sin tope" value={form.cantidadMaxima} onChange={(e) => set('cantidadMaxima', e.target.value)} /></div>
+            </div>
+            <p className="mini" style={{ marginTop: -4 }}>
+              La promoción aplica cuando la línea llega a la cantidad «desde». Con «hasta», solo se descuenta hasta esa cantidad: lo que pase va a precio normal (ej. desde 2 hasta 5 kg: si lleva 7 kg, se descuentan 5).
+            </p>
 
             <div className="field">
               <label>Categorías (aplica a todos sus productos)</label>

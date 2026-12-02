@@ -43,22 +43,25 @@ export function aplicaAProducto(promo, producto) {
 }
 
 // Descuento (en pesos, entero) que da una promocion a una linea de `cantidad` a `precio` cada una.
+// cantidadMinima: desde cuanto aplica (unidades o kg). cantidadMaxima: tope; lo que pase de ahi va a precio normal.
 export function descuentoPromocion(promo, precio, cantidad) {
   const p = Number(precio) || 0;
   const q = Number(cantidad) || 0;
   const valor = Number(promo.valor) || 0;
   const bruto = p * q;
+  const minimo = Number(promo.cantidadMinima) || 0;
+  const maximo = Number(promo.cantidadMaxima) || 0;
+  if (minimo > 0 && q + 1e-9 < minimo) return 0;
+  const conDescuento = maximo > 0 ? Math.min(q, maximo) : q;
   let descuento = 0;
   if (promo.tipo === 'PORCENTAJE') {
-    descuento = bruto * Math.min(Math.max(valor, 0), 100) / 100;
-  } else if (promo.tipo === 'PRECIO_ESPECIAL') {
-    descuento = Math.max(0, p - valor) * q;
+    descuento = p * conDescuento * Math.min(Math.max(valor, 0), 100) / 100;
+  } else if (promo.tipo === 'PRECIO_ESPECIAL' || promo.tipo === 'DESDE_CANTIDAD') {
+    descuento = Math.max(0, p - valor) * conDescuento;
   } else if (promo.tipo === 'LLEVA_PAGA') {
     const lleva = Math.floor(Number(promo.cantidadLleva) || 0);
     const paga = Math.floor(Number(promo.cantidadPaga) || 0);
-    if (lleva > 0 && paga >= 0 && paga < lleva) descuento = Math.floor(q / lleva + 1e-9) * (lleva - paga) * p;
-  } else if (promo.tipo === 'DESDE_CANTIDAD') {
-    if (q + 1e-9 >= (Number(promo.cantidadMinima) || 0)) descuento = Math.max(0, p - valor) * q;
+    if (lleva > 0 && paga >= 0 && paga < lleva) descuento = Math.floor(conDescuento / lleva + 1e-9) * (lleva - paga) * p;
   }
   return Math.round(Math.min(Math.max(descuento, 0), bruto));
 }

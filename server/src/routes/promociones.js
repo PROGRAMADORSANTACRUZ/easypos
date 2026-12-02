@@ -28,12 +28,18 @@ export function datosPromocion(body = {}) {
   const cantidadLleva = toNum(body.cantidadLleva);
   const cantidadPaga = toNum(body.cantidadPaga);
   const cantidadMinima = toNum(body.cantidadMinima);
+  const cantidadMaxima = toNum(body.cantidadMaxima);
   if (tipo === 'PORCENTAJE' && !(valor > 0 && valor <= 100)) return { error: 'El porcentaje debe estar entre 1 y 100' };
   if (['PRECIO_ESPECIAL', 'DESDE_CANTIDAD'].includes(tipo) && !(valor > 0)) return { error: 'Indica el precio de la promoción' };
   if (tipo === 'LLEVA_PAGA' && !(Number.isInteger(cantidadLleva) && Number.isInteger(cantidadPaga) && cantidadLleva > cantidadPaga && cantidadPaga >= 0)) {
     return { error: 'En "lleva X paga Y", X debe ser mayor que Y (ej. lleva 2 paga 1)' };
   }
   if (tipo === 'DESDE_CANTIDAD' && !(cantidadMinima > 0)) return { error: 'Indica desde qué cantidad aplica' };
+  if (cantidadMinima != null && !(cantidadMinima > 0)) return { error: 'La cantidad "desde" debe ser mayor que 0' };
+  if (cantidadMaxima != null && !(cantidadMaxima > 0)) return { error: 'La cantidad "hasta" debe ser mayor que 0' };
+  if (cantidadMinima != null && cantidadMaxima != null && cantidadMaxima < cantidadMinima) {
+    return { error: 'La cantidad "hasta" debe ser mayor o igual que "desde"' };
+  }
   const productoIds = [...new Set((body.productoIds || []).map(String))];
   const categoriaIds = [...new Set((body.categoriaIds || []).map(String))];
   if ([...productoIds, ...categoriaIds].some((id) => !UUID.test(id))) return { error: 'Producto o categoría inválidos' };
@@ -53,7 +59,8 @@ export function datosPromocion(body = {}) {
       valor: tipo === 'LLEVA_PAGA' ? null : valor,
       cantidadLleva: tipo === 'LLEVA_PAGA' ? cantidadLleva : null,
       cantidadPaga: tipo === 'LLEVA_PAGA' ? cantidadPaga : null,
-      cantidadMinima: tipo === 'DESDE_CANTIDAD' ? cantidadMinima : null,
+      cantidadMinima,
+      cantidadMaxima,
       productoIds,
       categoriaIds,
       diasSemana,

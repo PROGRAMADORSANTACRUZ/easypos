@@ -1244,7 +1244,8 @@ model Promocion {
   valor       Float?    @map("Valor") // % (PORCENTAJE) o precio por unidad/kg (PRECIO_ESPECIAL, DESDE_CANTIDAD)
   cantidadLleva Int?    @map("CantidadLleva") // LLEVA_PAGA: lleva X...
   cantidadPaga  Int?    @map("CantidadPaga") // ...paga Y
-  cantidadMinima Float? @map("CantidadMinima") // DESDE_CANTIDAD: desde N unidades o N kg
+  cantidadMinima Float? @map("CantidadMinima") // desde N unidades o N kg (obligatorio en DESDE_CANTIDAD, opcional en los demas)
+  cantidadMaxima Float? @map("CantidadMaxima") // tope: lo que pase de N unidades o kg va a precio normal
   productoIds  String[] @default([]) @db.Uuid @map("ProductoIds")
   categoriaIds String[] @default([]) @db.Uuid @map("CategoriaIds")
   diasSemana   Int[]    @default([]) @map("DiasSemana") // 0 = domingo; vacio = todos los dias
