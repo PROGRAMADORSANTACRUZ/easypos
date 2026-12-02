@@ -131,6 +131,13 @@ const notasRevision = [
   'Las facturas a crédito no incluyen la deuda no cobrada; solo se muestra la propina registrada.',
 ];
 
+// Valor de la prefactura en un evento del historial: suma de los productos que tenia el pedido en ese momento.
+function valorPrefactura(evento) {
+  const items = (evento.despues || evento.antes)?.items;
+  if (!Array.isArray(items)) return null;
+  return items.reduce((suma, item) => suma + (Number(item.cantidad) || 0) * (Number(item.precioUnit) || 0), 0);
+}
+
 function agruparResumen(filas) {
   const grupos = new Map();
   for (const fila of filas) {
@@ -575,11 +582,12 @@ export default function Reportes() {
         };
       case 'historial-pedidos':
         return {
-          columnas: ['Fecha/Hora', 'Pedido', 'Mesa', 'Usuario', 'Nombre', 'Acción', 'Motivo', 'Detalle', 'Antes', 'Después', 'Estado'],
+          columnas: ['Fecha/Hora', 'Pedido', 'Mesa', 'Usuario', 'Nombre', 'Acción', 'Valor prefactura', 'Motivo', 'Detalle', 'Antes', 'Después', 'Estado'],
           filas: historial.map((evento) => [
             fechaHoraColombia(evento.fecha), String(evento.pedidoId),
             String(evento.despues?.mesaNumero ?? evento.antes?.mesaNumero ?? evento.despues?.mesaId ?? '-'),
             evento.usuarioCuenta, evento.usuarioNombre, ACCIONES_HISTORIAL[evento.accion] || evento.accion,
+            valorPrefactura(evento) == null ? '' : money(valorPrefactura(evento)),
             evento.motivo || '', evento.detalle || '', textoEstadoPedido(evento.antes), textoEstadoPedido(evento.despues),
             ESTADOS_HISTORIAL[evento.estado] || 'Pendiente',
           ]),
@@ -1056,7 +1064,7 @@ export default function Reportes() {
           : historial.length === 0 ? <p className="empty">Sin eventos para los filtros seleccionados.</p> : (
             <div style={{ overflowX: 'auto' }}>
               <table>
-                <thead><tr><th>Fecha/Hora</th><th>Pedido</th><th>Mesa</th><th>Usuario</th><th>Acción</th><th>Motivo</th><th>Cambios</th><th title="Estado actual del pedido">Estado</th></tr></thead>
+                <thead><tr><th>Fecha/Hora</th><th>Pedido</th><th>Mesa</th><th>Usuario</th><th>Acción</th><th style={{ textAlign: 'right' }} title="Suma de los productos que tenía el pedido en ese momento">Valor prefactura</th><th>Motivo</th><th>Cambios</th><th title="Estado actual del pedido">Estado</th></tr></thead>
                 <tbody>
                   {historial.map((evento) => (
                     <tr key={evento.id}>
@@ -1065,6 +1073,7 @@ export default function Reportes() {
                       <td>{evento.despues?.mesaNumero ?? evento.antes?.mesaNumero ?? evento.despues?.mesaId ?? '-'}</td>
                       <td><strong>{evento.usuarioNombre}</strong><div className="mini">{evento.usuarioCuenta}</div></td>
                       <td>{ACCIONES_HISTORIAL[evento.accion] || evento.accion}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{valorPrefactura(evento) == null ? '-' : money(valorPrefactura(evento))}</td>
                       <td style={{ overflowWrap: 'anywhere', minWidth: 140 }}>{evento.motivo || '-'}</td>
                       <td style={{ minWidth: 180 }}>
                         <details>
