@@ -112,6 +112,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     : '';
   const filas = (f.detalle?.length
     ? f.detalle.map((linea) => ({
+        referencia: linea.productoCodigo || linea.producto?.codigo || '',
         cantidad: linea.cantidad,
         nombre: linea.productoNombre || linea.producto?.nombre || '',
         // El total de la linea ya es neto: se muestra el valor normal y debajo la promocion que lo rebajo.
@@ -120,6 +121,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
         promocion: linea.promocion,
       }))
     : (f.pedido?.items || []).map((item) => ({
+        referencia: item.producto?.codigo || '',
         cantidad: item.cantidad,
         nombre: item.producto?.nombre || '',
         total: item.precioUnit * item.cantidad,
@@ -127,9 +129,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .map((linea) => {
       const nombre = esc(String(linea.nombre).toUpperCase());
       const promo = linea.descuento > 0
-        ? `<tr class="promo"><td></td><td class="n">PROMO ${esc(String(linea.promocion || '').toUpperCase())}</td><td class="p">-${money(linea.descuento)}</td></tr>`
+        ? `<tr class="promo"><td></td><td class="n" colspan="2">PROMO ${esc(String(linea.promocion || '').toUpperCase())}</td><td class="p">-${money(linea.descuento)}</td></tr>`
         : '';
-      return `<tr><td class="c">${linea.cantidad}×</td><td class="n">${nombre}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
+      return `<tr><td class="r">${esc(String(linea.referencia))}</td><td class="n">${nombre}</td><td class="c">${linea.cantidad}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
     })
     .join('');
   const propinaEnDetalle = (f.detalle || []).some((linea) => !linea.productoId
@@ -171,8 +173,10 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     table { width: 100%; border-collapse: collapse; margin-top: 4px; }
     thead th { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: #000; text-align: left; border-bottom: 1px dashed #000; padding-bottom: 2px; }
     thead th.p { text-align: right; }
+    thead th.c { text-align: center; }
     td { padding: 3px 0; vertical-align: top; font-size: 12px; }
-    td.c { width: 24px; font-weight: 700; }
+    td.r { width: 1%; white-space: nowrap; padding-right: 4px; font-size: 10px; }
+    td.c { width: 1%; white-space: nowrap; text-align: center; padding: 3px 4px; }
     td.n { text-transform: uppercase; line-height: 1.15; }
     td.p { text-align: right; white-space: nowrap; font-weight: 700; }
     .tot { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
@@ -210,7 +214,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     </div>
     <hr class="hr" />
     <table>
-      <thead><tr><th class="c">Cant</th><th class="n">Producto</th><th class="p">Importe</th></tr></thead>
+      <thead><tr><th class="r">Ref</th><th class="n">Producto</th><th class="c">Cant</th><th class="p">Valor</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
     <hr class="hr" />
