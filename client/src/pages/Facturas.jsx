@@ -1195,11 +1195,19 @@ export default function Facturas({ electronica = true }) {
   };
 
   // Ventana para digitar (o tomar de la báscula) el peso de un producto que se vende por kg/gr/lb.
-  const [pesando, setPesando] = useState(null); // { producto, valor }
-  const abrirPeso = (producto) => {
+  // reemplazar=true corrige el peso de la linea (boton de la bascula en el carrito); si no, el peso nuevo
+  // se suma a lo que ya se habia pesado de ese producto.
+  const [pesando, setPesando] = useState(null); // { producto, valor, reemplazar, previo }
+  const abrirPeso = (producto, { reemplazar = false } = {}) => {
     const enCarrito = carrito.find((c) => c.producto.id === producto.id);
     const leido = bascula.lectura?.estable ? pesoParaProducto(producto, { avisar: false }) : null;
-    setPesando({ producto, valor: String(leido || enCarrito?.cantidad || '') });
+    const previo = Number(enCarrito?.cantidad) || 0;
+    setPesando({
+      producto,
+      reemplazar,
+      previo: reemplazar ? 0 : previo,
+      valor: String(leido || (reemplazar ? enCarrito?.cantidad : '') || ''),
+    });
   };
   const precisionPeso = (producto) => (Number(producto.unidad?.factorConversion) > 1 ? Number(producto.unidad.factorConversion) : 1000);
   const cantidadPesada = pesando
@@ -1208,9 +1216,12 @@ export default function Facturas({ electronica = true }) {
   const confirmarPeso = (e) => {
     e?.preventDefault();
     if (!(cantidadPesada > 0)) return notify('Digita el peso del producto.', 'err');
-    const { producto } = pesando;
+    const { producto, reemplazar } = pesando;
+    const precision = precisionPeso(producto);
     setCarrito((prev) => (prev.some((c) => c.producto.id === producto.id)
-      ? prev.map((c) => (c.producto.id === producto.id ? { ...c, cantidad: cantidadPesada } : c))
+      ? prev.map((c) => (c.producto.id === producto.id
+        ? { ...c, cantidad: reemplazar ? cantidadPesada : Math.round(((Number(c.cantidad) || 0) + cantidadPesada) * precision) / precision }
+        : c))
       : [...prev, { producto, cantidad: cantidadPesada }]));
     setPesando(null);
   };
@@ -2173,12 +2184,18 @@ export default function Facturas({ electronica = true }) {
                   <Icon name="bascula" size={16} /> Tomar de la báscula
                 </button>
               )}
+              {pesando.previo > 0 && (
+                <div className="mini" style={{ marginTop: 12 }}>
+                  Ya hay {pesando.previo} {pesando.producto.unidad?.abreviatura} en la venta: este peso se suma
+                  ({Math.round((pesando.previo + (cantidadPesada > 0 ? cantidadPesada : 0)) * precisionPeso(pesando.producto)) / precisionPeso(pesando.producto)} {pesando.producto.unidad?.abreviatura} en total).
+                </div>
+              )}
               <div className="total-line grand" style={{ marginTop: 12 }}>
                 <span>Valor a cobrar</span><span>{money(cantidadPesada > 0 ? pesando.producto.precio * cantidadPesada : 0)}</span>
               </div>
               <div className="modal-foot" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
                 <button type="button" className="btn" onClick={() => setPesando(null)}>Cancelar</button>
-                <button type="submit" className="btn btn-primary" disabled={!(cantidadPesada > 0)}>Agregar</button>
+                <button type="submit" className="btn btn-primary" disabled={!(cantidadPesada > 0)}>{pesando.reemplazar ? 'Cambiar peso' : 'Agregar'}</button>
               </div>
             </form>
           </div>
@@ -2279,7 +2296,7 @@ export default function Facturas({ electronica = true }) {
                                   className="btn btn-sm"
                                   title="Cambiar el peso"
                                   aria-label={`Cambiar el peso de ${c.producto.nombre}`}
-                                  onClick={() => abrirPeso(c.producto)}
+                                  onClick={() => abrirPeso(c.producto, { reemplazar: true })}
                                 >
                                   <Icon name="bascula" size={16} />
                                 </button>
