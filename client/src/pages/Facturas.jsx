@@ -148,11 +148,12 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Factura ${numeroDian(f)}</title>
   <style>
     ${estiloPagina(await formatoDe(campoFormato))}
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #000; font-size: 12px; padding: 3mm 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    /* Factura: letra monoespaciada en negrita (estilo ticket de almacen de cadena), nitida en papel termico */
+    body { font-family: Consolas, 'Lucida Console', 'Courier New', monospace; font-weight: 700; color: #000; font-size: 12px; padding: 3mm 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .logo { display: block; width: 28mm; max-width: 55%; margin: 0 auto 2px; }
     .marca { text-align: center; font-size: 20px; font-weight: 900; letter-spacing: 2px; margin-top: 0; }
     .marca.venta { font-size: 14px; letter-spacing: 0; overflow-wrap: anywhere; }
-    .sub { text-align: center; font-size: 10px; color: #333; margin-bottom: 2px; }
+    .sub { text-align: center; font-size: 10px; color: #000; margin-bottom: 2px; }
     .hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
     .meta { font-size: 11px; text-align: center; line-height: 1.4; }
     .meta b { font-weight: 700; }
@@ -166,9 +167,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .legal .legal-c { text-align: center; margin: 6px 0; }
     .legal .legal-b { text-align: left; margin-top: 3px; }
     .legal .legal-qr { text-align: center; margin: 6px 0; }
-    .fpago { font-weight: 400; margin-bottom: 2px; }
+    .fpago { font-weight: 700; margin-bottom: 2px; }
     table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-    thead th { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: #444; text-align: left; border-bottom: 1px dashed #000; padding-bottom: 2px; }
+    thead th { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: #000; text-align: left; border-bottom: 1px dashed #000; padding-bottom: 2px; }
     thead th.p { text-align: right; }
     td { padding: 3px 0; vertical-align: top; font-size: 12px; }
     td.c { width: 24px; font-weight: 700; }
@@ -176,7 +177,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     td.p { text-align: right; white-space: nowrap; font-weight: 700; }
     .tot { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
     .tot.grand { font-weight: 900; font-size: 16px; border-top: 1px dashed #000; margin-top: 4px; padding-top: 6px; }
-    .pie { text-align: center; margin-top: 10px; font-size: 10px; color: #333; }
+    .pie { text-align: center; margin-top: 10px; font-size: 10px; color: #000; }
     .pie .big { font-size: 12px; font-weight: 700; color: #000; }
   </style></head><body>
     ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
