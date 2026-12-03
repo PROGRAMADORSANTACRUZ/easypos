@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
@@ -1197,6 +1197,12 @@ export default function Facturas({ electronica = true }) {
   // Ventana para digitar (o tomar de la báscula) el peso de un producto que se vende por kg/gr/lb.
   // reemplazar=true corrige el peso de la linea (boton de la bascula en el carrito); si no, el peso nuevo
   // se suma a lo que ya se habia pesado de ese producto.
+  // El producto recien agregado o sumado sube al inicio del carrito y la lista vuelve arriba para verlo.
+  const listaCarritoRef = useRef(null);
+  const alFrente = (lista, linea) => {
+    requestAnimationFrame(() => { if (listaCarritoRef.current) listaCarritoRef.current.scrollTop = 0; });
+    return [linea, ...lista.filter((c) => c.producto.id !== linea.producto.id)];
+  };
   const [pesando, setPesando] = useState(null); // { producto, valor, reemplazar, previo }
   const abrirPeso = (producto, { reemplazar = false } = {}) => {
     const enCarrito = carrito.find((c) => c.producto.id === producto.id);
@@ -1218,11 +1224,13 @@ export default function Facturas({ electronica = true }) {
     if (!(cantidadPesada > 0)) return notify('Digita el peso del producto.', 'err');
     const { producto, reemplazar } = pesando;
     const precision = precisionPeso(producto);
-    setCarrito((prev) => (prev.some((c) => c.producto.id === producto.id)
-      ? prev.map((c) => (c.producto.id === producto.id
-        ? { ...c, cantidad: reemplazar ? cantidadPesada : Math.round(((Number(c.cantidad) || 0) + cantidadPesada) * precision) / precision }
-        : c))
-      : [...prev, { producto, cantidad: cantidadPesada }]));
+    setCarrito((prev) => {
+      const existe = prev.find((c) => c.producto.id === producto.id);
+      const cantidad = existe && !reemplazar
+        ? Math.round(((Number(existe.cantidad) || 0) + cantidadPesada) * precision) / precision
+        : cantidadPesada;
+      return alFrente(prev, { ...(existe || { producto }), cantidad });
+    });
     setPesando(null);
   };
 
@@ -1233,15 +1241,14 @@ export default function Facturas({ electronica = true }) {
     const pasoRapido = factor > 1 ? 0.1 : 1;
     setCarrito((prev) => {
       const existe = prev.find((c) => c.producto.id === producto.id);
-      if (existe) return prev.map((c) => (c.producto.id === producto.id ? { ...c, cantidad: Number(c.cantidad) + pasoRapido } : c));
-      return [...prev, { producto, cantidad: 1 }];
+      return alFrente(prev, existe ? { ...existe, cantidad: Number(existe.cantidad) + pasoRapido } : { producto, cantidad: 1 });
     });
   };
 
   const cambiarDirecta = (id, delta) => {
     setCarrito((prev) =>
       prev
-        .map((c) => (c.producto.id === id ? { ...c, cantidad: c.cantidad + delta } : c))
+        .map((c) => (c.producto.id === id ? { ...c, cantidad: Math.round((Number(c.cantidad) + delta) * 1000) / 1000 } : c))
         .filter((c) => c.cantidad > 0)
     );
   };
@@ -2272,7 +2279,7 @@ export default function Facturas({ electronica = true }) {
                 {carrito.length === 0 ? (
                   <p className="empty">Agrega productos del menú.</p>
                 ) : (
-                  <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                  <div ref={listaCarritoRef} style={{ maxHeight: 220, overflowY: 'auto' }}>
                   <table>
                     <tbody>
                       {lineasDirecta.map(({ c, descuento, promocion, bruto }) => (

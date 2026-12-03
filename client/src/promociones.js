@@ -1,7 +1,7 @@
 // Promociones vigentes en caja, prefacturas y cobro. El calculo usa el mismo motor que el servidor
 // (promocionesMotor.js) para que el total que ve el cajero sea exactamente el que se factura.
 import { api } from './api.js';
-import { mejorPromocion } from './promocionesMotor.js';
+import { mejorPromocion, valorBrutoLinea } from './promocionesMotor.js';
 
 const redondear = (valor) => Math.round((Number(valor) || 0) * 100) / 100;
 let cache = null;
@@ -20,7 +20,7 @@ export async function promocionesVigentes({ forzar = false } = {}) {
 
 // { bruto, descuento, total, promocion } de una linea (misma regla que el servidor).
 export function lineaConPromocion(producto, precio, cantidad, promociones = [], fecha = new Date()) {
-  const bruto = redondear((Number(precio) || 0) * (Number(cantidad) || 0));
+  const bruto = valorBrutoLinea(precio, cantidad);
   const mejor = mejorPromocion(promociones, producto, precio, cantidad, fecha);
   const descuento = mejor ? Math.min(bruto, mejor.descuento) : 0;
   return { bruto, descuento, total: redondear(bruto - descuento), promocion: descuento > 0 ? mejor.promocion.nombre : null };

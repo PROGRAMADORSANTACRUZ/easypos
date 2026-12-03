@@ -1083,7 +1083,10 @@ tbody tr:last-child td { border-bottom: none; }
   .factura-directa-modal > .grid.grid-2 { grid-template-columns: minmax(0, 1fr); }
   .factura-directa-modal .directa-cuenta { border-left: 0; padding-left: 0; }
 }
-.factura-directa-modal .qty-num { width: 54px; min-width: 0; }
+/* Cantidad sin flechas del navegador y con espacio para pesos como 0,250 */
+.factura-directa-modal .qty-num { width: 72px; min-width: 0; padding-left: 4px; padding-right: 4px; text-align: center; -moz-appearance: textfield; }
+.factura-directa-modal .qty-num::-webkit-outer-spin-button,
+.factura-directa-modal .qty-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .factura-directa-modal > .row { gap: 8px; }
 .factura-directa-modal > .row h3 { min-width: 0; flex: 1; }
 

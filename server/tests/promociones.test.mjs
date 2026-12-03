@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { descuentoPromocion, mejorPromocion, promocionVigente } from '../src/promocionesMotor.js';
+import { descuentoPromocion, mejorPromocion, promocionVigente, valorBrutoLinea } from '../src/promocionesMotor.js';
 import { datosPromocion } from '../src/routes/promociones.js';
 
 process.env.JWT_SECRET ||= 'prueba';
@@ -76,6 +76,16 @@ test('la factura guarda el precio normal, el descuento y el total neto con su IV
   const sinPromo = calcularLineaPedido({ id: 1, productoId: SALCHICHA.id, precioUnit: 5950, cantidad: 3, producto: SALCHICHA }, true, [], MARTES_1530);
   assert.equal(sinPromo.total, 17850);
   assert.equal(sinPromo.descuento, 0);
+});
+
+test('el valor de un producto pesado se redondea hacia arriba al multiplo de $50', () => {
+  assert.equal(valorBrutoLinea(13000, 0.25), 3250);
+  assert.equal(valorBrutoLinea(13000, 0.333), 4350);
+  assert.equal(valorBrutoLinea(3999, 0.3333), 1350);
+  assert.equal(valorBrutoLinea(5950, 3), 17850);
+  assert.equal(valorBrutoLinea(1333, 1), 1333);
+  const linea = calcularLineaPedido({ id: 1, productoId: SALCHICHA.id, precioUnit: 13000, cantidad: 0.333, producto: SALCHICHA }, true, [], MARTES_1530);
+  assert.equal(linea.total, 4350);
 });
 
 test('al dividir la cuenta el descuento se reparte entre las partes', () => {

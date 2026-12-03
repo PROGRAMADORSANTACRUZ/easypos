@@ -42,6 +42,15 @@ export function aplicaAProducto(promo, producto) {
   return productos.includes(String(producto.id)) || (producto.categoriaId != null && categorias.includes(String(producto.categoriaId)));
 }
 
+// Valor bruto de una linea. Si la cantidad lleva decimales (productos por peso) se redondea hacia arriba
+// al multiplo de $50 (ej. 1.333 -> 1.350); las cantidades enteras quedan precio x cantidad.
+export const REDONDEO_PESO = 50;
+export function valorBrutoLinea(precio, cantidad) {
+  const bruto = (Number(precio) || 0) * (Number(cantidad) || 0);
+  const q = Number(cantidad) || 0;
+  if (Math.abs(q - Math.round(q)) < 1e-9) return Math.round(bruto * 100) / 100;
+  return Math.ceil(Math.round(bruto * 100) / 100 / REDONDEO_PESO - 1e-9) * REDONDEO_PESO;
+}
 // Descuento (en pesos, entero) que da una promocion a una linea de `cantidad` a `precio` cada una.
 // cantidadMinima: desde cuanto aplica (unidades o kg). cantidadMaxima: tope; lo que pase de ahi va a precio normal.
 export function descuentoPromocion(promo, precio, cantidad) {

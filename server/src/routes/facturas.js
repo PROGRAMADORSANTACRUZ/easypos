@@ -10,7 +10,7 @@ import { datosPagoRecibido, validarPagosActivos } from '../pagosFactura.js';
 import { itemsDeInventarioNormal, validarSinSolicitudesMesa00Pendientes } from '../stockMesa00.js';
 import { crearLineaPropina } from '../facturaLineas.js';
 import { recogidaObligatoriaPendiente, MENSAJE_RECOGIDA_OBLIGATORIA } from './aperturas.js';
-import { mejorPromocion } from '../promocionesMotor.js';
+import { mejorPromocion, valorBrutoLinea } from '../promocionesMotor.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -156,7 +156,7 @@ export function calcularLineaPedido(item, electronica, promociones = [], fecha =
 
 // Linea con la mejor promocion vigente: el total queda neto y se guarda cuanto se desconto y por que.
 export function lineaConPromocion(producto, precio, cantidad, promociones = [], fecha = new Date()) {
-  const bruto = redondear((Number(precio) || 0) * (Number(cantidad) || 0));
+  const bruto = valorBrutoLinea(precio, cantidad);
   const mejor = mejorPromocion(promociones, producto, precio, cantidad, fecha);
   const descuento = mejor ? Math.min(bruto, mejor.descuento) : 0;
   return { bruto, descuento, total: redondear(bruto - descuento), promocion: descuento > 0 ? mejor.promocion.nombre : null };
