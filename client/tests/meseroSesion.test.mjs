@@ -11,7 +11,7 @@ const rutaInicial = new Function(`${fuente.slice(inicio, fin)}\nreturn rutaInici
 test('Domicilios y Repartidor usan permisos independientes de los pedidos de mesa', () => {
   const inicioNav = fuente.indexOf('export const NAV_GRUPOS =');
   const finNav = fuente.indexOf('\n];', inicioNav) + 3;
-  const grupos = new Function(`${fuente.slice(inicioNav, finNav).replace('export ', '')}\nreturn NAV_GRUPOS;`)();
+  const grupos = new Function('MARCA', `${fuente.slice(inicioNav, finNav).replace('export ', '')}\nreturn NAV_GRUPOS;`)({ siesa: true });
   const puede = new Function(`${fuente.slice(inicio, fin)}\nreturn puede;`)();
   const ventas = grupos.find((grupo) => grupo.id === 'ventas').items;
   const domicilios = ventas.find((item) => item.ruta === '/pedidos');
@@ -160,33 +160,54 @@ test('la exportacion del historial conserva motivo, actor y los estados anterior
   const historial = [{
     pedidoId: 7, fecha: '2026-11-06T15:00:00Z', usuarioCuenta: 'supervisor', usuarioNombre: 'Supervisor',
     accion: 'CANCELAR', estado: 'CANCELADO', motivo: 'Cliente se retira', antes: { mesaNumero: 3, estado: 'ABIERTO', items: [] },
-    despues: { mesaNumero: 3, estado: 'CANCELADO', items: [] },
+    despues: { mesaNumero: 3, estado: 'CANCELADO', items: [{ cantidad: 2, precioUnit: 25000 }, { cantidad: 1, precioUnit: 4000 }] },
   }];
   const exportado = new Function('sel', 'historial', 'money', 'fechaHoraColombia',
     `${fuenteReportes.slice(inicioHelpers, finHelpers)}\n${fuenteReportes.slice(inicioDatos, finDatos)}\nreturn datosReporte();`)(
     'historial-pedidos', historial, String, (fecha) => fecha,
   );
   assert.equal(exportado.filas[0][3], 'supervisor');
-  assert.equal(exportado.filas[0][6], 'Cliente se retira');
-  assert.match(exportado.filas[0][8], /ABIERTO/);
-  assert.match(exportado.filas[0][9], /CANCELADO/);
-  assert.equal(exportado.columnas[10], 'Estado');
-  assert.equal(exportado.filas[0][10], 'Cancelado');
+  // Valor de la prefactura: suma de los productos del pedido en ese momento
+  assert.equal(exportado.columnas[6], 'Valor prefactura');
+  assert.equal(exportado.filas[0][6], '54000');
+  assert.equal(exportado.filas[0][7], 'Cliente se retira');
+  assert.match(exportado.filas[0][9], /ABIERTO/);
+  assert.match(exportado.filas[0][10], /CANCELADO/);
+  assert.equal(exportado.columnas[11], 'Estado');
+  assert.equal(exportado.filas[0][11], 'Cancelado');
 });
 
 const fuenteCocina = await readFile(new URL('../src/pages/Cocina.jsx', import.meta.url), 'utf8');
+const inicioEsPendiente = fuenteCocina.indexOf('const esPendiente =');
+const esPendienteFuente = fuenteCocina.slice(inicioEsPendiente, inicioEsPendiente + fuenteCocina.slice(inicioEsPendiente).search(/\r?\n\r?\n/));
 
 test('cocina solo muestra comandas pendientes y retira las listas sin esperar a la entrega', () => {
-  const inicio = fuenteCocina.indexOf('  const pendientes =');
-  const fin = fuenteCocina.indexOf('\n  const texto =', inicio);
+  const inicio = fuenteCocina.indexOf('  const platoListo =');
+  const fin = fuenteCocina.indexOf('\n  const minutosDe =', inicio);
   assert.ok(inicio >= 0 && fin > inicio);
   const pedidos = [1, 2, 3, 4].map((id) => ({ id }));
   const preparaciones = {
     2: { listo: true, estadoCocina: 'LISTO' }, 3: { listo: true, estadoCocina: 'ENTREGADO' },
     4: { listo: false, estadoCocina: 'RECHAZADO' },
   };
-  const pendientes = new Function('pedidos', 'preparaciones', `${fuenteCocina.slice(inicio, fin)}\nreturn pendientes;`)(pedidos, preparaciones);
+  const pendientes = new Function('pedidos', 'preparaciones', 'estacionId', 'esPropio', `${esPendienteFuente}\n${fuenteCocina.slice(inicio, fin)}\nreturn pendientes;`)(
+    pedidos, preparaciones, '', () => true,
+  );
   assert.deepEqual(pendientes.map((pedido) => pedido.id), [1]);
+});
+
+test('una estacion de cocina solo ve las comandas donde le falta despachar algo suyo', () => {
+  const inicio = fuenteCocina.indexOf('  const platoListo =');
+  const fin = fuenteCocina.indexOf('\n  const minutosDe =', inicio);
+  const bebida = { id: 11, cantidad: 1, producto: { categoriaId: 'bebidas' } };
+  const plato = { id: 12, cantidad: 1, producto: { categoriaId: 'platos' } };
+  const pedidos = [{ id: 1, items: [plato] }, { id: 2, items: [bebida, plato] }, { id: 3, items: [bebida] }];
+  const preparaciones = { 3: { listo: false, itemsListos: [{ pedidoItemId: 11, cantidad: 1 }] } };
+  const esPropio = (item) => item.producto.categoriaId === 'bebidas';
+  const pendientes = new Function('pedidos', 'preparaciones', 'estacionId', 'esPropio', `${esPendienteFuente}\n${fuenteCocina.slice(inicio, fin)}\nreturn pendientes;`)(
+    pedidos, preparaciones, 'bar', esPropio,
+  );
+  assert.deepEqual(pendientes.map((pedido) => pedido.id), [2]);
 });
 
 test('cada plato se marca por separado y la comanda se completa con la respuesta del servidor', async () => {
@@ -196,14 +217,14 @@ test('cada plato se marca por separado y la comanda se completa con la respuesta
   const llamadas = [];
   let preparaciones = {};
   const contexto = {
-    cocineroId: '', setMarcando: () => {}, setItemMarcando: () => {}, notify: () => {}, cargar: async () => {}, cargarHistorial: () => {},
+    cocineroId: '', estacionId: '', setMarcando: () => {}, setItemMarcando: () => {}, notify: () => {}, cargar: async () => {}, cargarHistorial: () => {},
     setPreparaciones: (actualizar) => { preparaciones = actualizar(preparaciones); },
     api: { put: async (ruta, datos) => { llamadas.push([ruta, datos]); return { pedidoId: 7, listo: false, itemsListos: [{ pedidoItemId: 12 }] }; } },
   };
   await new Function(...Object.keys(contexto), `${fuenteCocina.slice(inicio, fin)}\nreturn marcarItemListo;`)(...Object.values(contexto))(
     { id: 7 }, { id: 12, producto: { nombre: 'Chuzo' } },
   );
-  assert.deepEqual(llamadas, [['/preparacion-cocina/7/items/12/listo', { cocineroId: null }]]);
+  assert.deepEqual(llamadas, [['/preparacion-cocina/7/items/12/listo', { cocineroId: null, estacionId: null }]]);
   assert.equal(preparaciones[7].listo, false);
   assert.equal(preparaciones[7].itemsListos[0].pedidoItemId, 12);
 });

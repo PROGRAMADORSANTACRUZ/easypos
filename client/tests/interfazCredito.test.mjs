@@ -39,7 +39,7 @@ async function exportar(facturas, electronica = false) {
   const avisos = [];
   const enlaces = [];
   const contexto = {
-    electronica, facturasFiltradas: facturas, ExcelJS, Blob,
+    electronica, facturasFiltradas: facturas, ExcelJS, Blob, MARCA: { nombre: 'POS', siesa: true },
     filtroFecha: { desde: '2026-09-29', hasta: '2026-09-29' },
     diaColombia: fecha => fecha.slice(0, 10),
     numeroDian: registro => `${registro.prefijo}${registro.numeroFactura}`,

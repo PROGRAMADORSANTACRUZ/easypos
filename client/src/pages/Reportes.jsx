@@ -29,6 +29,13 @@ const textoEstadoPedido = (estado) => !estado ? 'Sin estado anterior' : [
   `Observaciones: ${estado.observaciones || 'Sin observaciones'}`,
 ].join(' | ');
 
+// Valor de la prefactura en un evento del historial: suma de los productos que tenia el pedido en ese momento.
+function valorPrefactura(evento) {
+  const items = (evento.despues || evento.antes)?.items;
+  if (!Array.isArray(items)) return null;
+  return items.reduce((suma, item) => suma + (Number(item.cantidad) || 0) * (Number(item.precioUnit) || 0), 0);
+}
+
 function EstadoHistorialPedido({ estado }) {
   if (!estado) return <p className="mini">Sin estado anterior.</p>;
   return (
@@ -130,13 +137,6 @@ const notasRevision = [
   'Los medios históricos agrupados o sin desglose se muestran tal como están disponibles, sin repartir importes.',
   'Las facturas a crédito no incluyen la deuda no cobrada; solo se muestra la propina registrada.',
 ];
-
-// Valor de la prefactura en un evento del historial: suma de los productos que tenia el pedido en ese momento.
-function valorPrefactura(evento) {
-  const items = (evento.despues || evento.antes)?.items;
-  if (!Array.isArray(items)) return null;
-  return items.reduce((suma, item) => suma + (Number(item.cantidad) || 0) * (Number(item.precioUnit) || 0), 0);
-}
 
 function agruparResumen(filas) {
   const grupos = new Map();

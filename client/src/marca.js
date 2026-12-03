@@ -2,7 +2,7 @@
 // (VITE_MARCA=generico). Vite reemplaza la variable al compilar y lo que no aplica queda fuera del paquete.
 import { LOGO_RECIBO } from './logoRecibo.js';
 
-export const ES_GENERICO = import.meta.env.VITE_MARCA === 'generico';
+export const ES_GENERICO = import.meta.env?.VITE_MARCA === 'generico';
 
 export const MARCA = ES_GENERICO
   ? {

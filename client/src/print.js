@@ -5,10 +5,12 @@ import { esApk } from './movil.js';
 import { mostrarVisorApk } from './visorApk.js';
 import { MARCA } from './marca.js';
 
+// mm: ancho del papel. util: ancho que de verdad imprime la cabeza termica (una de 80 mm imprime ~72 mm y una de
+// 58 mm ~48 mm); si la tirilla se arma al ancho del papel, el borde derecho se corta (numeros "mochos").
 export const FORMATOS_IMPRESION = {
-  TICKET_80: { mm: 80, label: 'Ticket 80mm (térmica estándar)' },
-  TICKET_58: { mm: 58, label: 'Ticket 58mm (térmica angosta)' },
-  A5: { mm: 148, label: 'Media carta A5 (impresora normal)' },
+  TICKET_80: { mm: 80, util: 72, label: 'Ticket 80mm (térmica estándar)' },
+  TICKET_58: { mm: 58, util: 48, label: 'Ticket 58mm (térmica angosta)' },
+  A5: { mm: 148, util: 148, label: 'Media carta A5 (impresora normal)' },
 };
 
 let empresaCache = null;
@@ -48,15 +50,16 @@ export async function formatoDe(campoEmpresa) {
   return FORMATOS_IMPRESION[clave] ? clave : 'TICKET_80';
 }
 
-// Bloque CSS de página/ancho según el formato. Las plantillas se diseñan en base a 80mm;
-// para otros anchos se reescala todo con `zoom` en vez de retocar cada plantilla a mano.
+// Bloque CSS de página/ancho según el formato. Las plantillas se diseñan en base a 80mm y se reescalan con `zoom`
+// al ancho útil de la impresora, para que nada quede fuera de lo que la cabeza alcanza a imprimir.
 export function estiloPagina(formato) {
   const cfg = FORMATOS_IMPRESION[formato] || FORMATOS_IMPRESION.TICKET_80;
-  const zoom = cfg.mm / FORMATOS_IMPRESION.TICKET_80.mm;
+  const zoom = cfg.util / FORMATOS_IMPRESION.TICKET_80.mm;
   return `
-    @page { size: ${cfg.mm}mm auto; margin: 0; }
+    @page { size: ${cfg.util}mm auto; margin: 0; }
     * { box-sizing: border-box; }
-    html, body { width: 80mm; margin: 0; padding: 0; zoom: ${zoom}; }
+    html, body { width: 80mm; margin: 0; padding: 0; }
+    html { zoom: ${zoom}; }
   `;
 }
 
