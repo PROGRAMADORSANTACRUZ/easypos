@@ -3,6 +3,7 @@ dist
 desktop/release
 desktop/web
 desktop/server-dist
+desktop/vcruntime
 .env
 *.log
 .DS_Store

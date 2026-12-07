@@ -62,4 +62,15 @@ const crearSecuencias = [...secuencias].map((nombre) => `CREATE SEQUENCE IF NOT 
 fs.writeFileSync(path.join(destino, 'prisma', 'esquema-completo.sql'), `${crearSecuencias}\n${sql}`);
 
 if (fs.existsSync(path.join(destino, '.env'))) throw new Error('server-dist no debe llevar .env');
+
+// PostgreSQL necesita el runtime de Visual C++ 2015-2022; en equipos sin el Redistributable falla con
+// 3221225781 (0xC0000135, DLL no encontrada). Se copian junto a sus binarios (despliegue app-local permitido).
+const vcruntime = path.join(__dirname, 'vcruntime');
+fs.rmSync(vcruntime, { recursive: true, force: true });
+fs.mkdirSync(vcruntime, { recursive: true });
+for (const dll of ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll']) {
+  const archivo = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', dll);
+  if (!fs.existsSync(archivo)) throw new Error(`Falta ${archivo}: instala Visual C++ Redistributable x64 en el equipo que compila`);
+  fs.copyFileSync(archivo, path.join(vcruntime, dll));
+}
 console.log('Backend de la caja local listo en desktop/server-dist');

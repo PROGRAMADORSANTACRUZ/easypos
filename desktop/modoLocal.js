@@ -119,7 +119,7 @@ class PostgresLocal {
         '-D', this.datos, '-U', USUARIO_PG, `--pwfile=${archivoClave}`,
         '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C', '--no-instructions',
       ], { log: this.log });
-      if (code !== 0) throw new Error(`initdb fallo (${code}): ${salida.slice(-500)}`);
+      if (code !== 0) throw new Error(`initdb fallo (${code}): ${salida.slice(-500)}${pistaError(code)}`);
     } finally {
       fs.rmSync(archivoClave, { force: true });
     }
@@ -157,13 +157,20 @@ class PostgresLocal {
       // wal_keep_size: conserva el WAL que necesitan los respaldos en caliente aunque haya checkpoints.
       '-o', `-p ${this.config.puerto} -c wal_keep_size=256MB`,
     ], { log: this.log });
-    if (code !== 0) throw new Error(`No se pudo iniciar PostgreSQL (${code}): ${salida.slice(-500)}`);
+    if (code !== 0) throw new Error(`No se pudo iniciar PostgreSQL (${code}): ${salida.slice(-500)}${pistaError(code)}`);
   }
 
   async detener() {
     if (!fs.existsSync(path.join(this.datos, 'PG_VERSION'))) return;
     await ejecutar(this.bin('pg_ctl'), ['stop', '-D', this.datos, '-m', 'fast', '-w', '-t', '60'], { log: this.log });
   }
+}
+
+// 3221225781 = 0xC0000135: Windows no encontro una DLL (normalmente el runtime de Visual C++).
+function pistaError(code) {
+  return code === 3221225781
+    ? '\nFalta Microsoft Visual C++ Redistributable (x64) en este equipo. Reinstala el POS con la version mas reciente o instala vc_redist.x64.exe de Microsoft.'
+    : '';
 }
 
 // Corre un script del backend con el Node que trae Electron.
