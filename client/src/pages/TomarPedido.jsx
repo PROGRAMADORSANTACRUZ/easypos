@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
 import { MAX_DOCUMENTO, soloDigitos } from '../documento.js';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
+import { agotado, etiquetaStock } from '../stockVenta.js';
+
 import { Icon } from '../icons.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import { LoadingState, overlayCierre, Modal, Button } from '../components/ui/index.jsx';
@@ -428,7 +430,7 @@ export default function TomarPedido() {
 
   const agregarProducto = async (producto) => {
     if (!puedeEditar) return;
-    if (producto.disponibles === 0) {
+    if (agotado(producto)) {
       notify(`${producto.nombre} sin inventario`, 'err');
       return;
     }
@@ -776,16 +778,16 @@ export default function TomarPedido() {
               {productosFiltrados.map((p) => (
                 <button
                   key={p.id}
-                  className={`producto-card${p.foto ? ' con-foto' : ''} ${p.disponibles === 0 ? 'agotado' : ''}`}
+                  className={`producto-card${p.foto ? ' con-foto' : ''} ${agotado(p) ? 'agotado' : ''}`}
                   onClick={() => agregarProducto(p)}
-                  disabled={p.disponibles === 0 || !puedeEditar}
+                  disabled={agotado(p) || !puedeEditar}
                 >
                   {p.foto && <img src={p.foto} alt={p.nombre} className="pc-foto" />}
                   <div className="pc-cat">{p.categoria?.nombre || 'Sin categoría'}</div>
                   <div className="pc-nombre">{p.nombre}</div>
                   <div className="pc-precio">{money(p.precio)}</div>
                   {p.disponibles != null && (
-                    <div className="pc-disp">{p.disponibles === 0 ? 'Agotado' : `${p.disponibles} disp.`}</div>
+                    <div className="pc-disp">{etiquetaStock(p, { corto: true })}</div>
                   )}
                 </button>
               ))}

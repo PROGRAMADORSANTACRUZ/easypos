@@ -42,7 +42,7 @@ router.put('/', wrap(async (req, res) => {
   const {
     nit, razonSocial, nombreComercial, direccion, telefono, correo,
     certificadoDigital, passwordCertificado, softwareId, softwarePin, ambienteDIAN,
-    formatoFactura, formatoFacturaVenta, formatoComanda, formatoCortesia, formatoPrefactura, logo,
+    formatoFactura, formatoFacturaVenta, formatoComanda, formatoCortesia, formatoPrefactura, logo, venderSinInventario,
   } = req.body;
   if (logo && !/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(logo))) {
     return res.status(400).json({ error: 'El logo debe ser una imagen PNG, JPG, WEBP o GIF' });
@@ -51,6 +51,7 @@ router.put('/', wrap(async (req, res) => {
 
   const data = {
     ...(logo !== undefined && { logo: logo || null }),
+    ...(venderSinInventario !== undefined && { venderSinInventario: venderSinInventario === true }),
     ...(nit !== undefined && { nit: limpiar(nit) }),
     ...(razonSocial !== undefined && { razonSocial: limpiar(razonSocial) }),
     ...(nombreComercial !== undefined && { nombreComercial: limpiar(nombreComercial) }),

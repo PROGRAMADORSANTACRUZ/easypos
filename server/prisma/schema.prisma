@@ -1096,6 +1096,8 @@ model Empresa {
   formatoCortesia     String   @default("TICKET_80") @db.VarChar(20) @map("FormatoCortesia")
   formatoPrefactura   String   @default("TICKET_80") @db.VarChar(20) @map("FormatoPrefactura")
   logo                String?  @map("Logo") // data URL del logo para facturas y prefacturas impresas
+  // Si es true, los productos con receta se venden aunque no haya inventario (los insumos quedan en negativo).
+  venderSinInventario Boolean  @default(false) @map("VenderSinInventario")
   createdAt           DateTime @default(now()) @map("FechaCreacion")
 
   @@map("Empresa")

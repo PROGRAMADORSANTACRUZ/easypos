@@ -61,3 +61,17 @@ test('no permite que una salida exceda el stock de la bodega', async () => {
   assert.equal(getExistencia().stock, 2);
   assert.deepEqual(cambiosGlobales, []);
 });
+
+test('con "Vender sin inventario" la venta no se bloquea y el insumo queda en negativo', async () => {
+  const { tx, movimientos, cambiosGlobales, getExistencia } = crearTx(0.2);
+  tx.empresa = { findFirst: async () => ({ venderSinInventario: true }) };
+  await assert.doesNotReject(() => validarStockSuficiente(tx, new Map([[7, 0.3]])));
+  await descontarInsumos(tx, new Map([[7, 0.3]]), { documentoReferencia: 'Pedido #5' });
+  assert.equal(Math.round(getExistencia().stock * 1000) / 1000, -0.1);
+  assert.deepEqual(cambiosGlobales, [-0.3]);
+  assert.equal(movimientos[0].cantidad, 0.3);
+
+  // Apagado vuelve a bloquear.
+  tx.empresa = { findFirst: async () => ({ venderSinInventario: false }) };
+  await assert.rejects(() => validarStockSuficiente(tx, new Map([[7, 0.3]])), /Inventario insuficiente/);
+});

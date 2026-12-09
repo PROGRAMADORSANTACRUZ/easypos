@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { MAX_DOCUMENTO, soloDigitos } from '../documento.js';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
+import { agotado, etiquetaStock, topeStock } from '../stockVenta.js';
+
 import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import { LoadingState, overlayCierre } from '../components/ui/index.jsx';
@@ -147,7 +149,7 @@ export default function Pedidos() {
         precioUnit: c.producto.precio,
         unidad: c.producto.unidad?.abreviatura || 'U',
         factorConversion: factorUnidad(c.producto),
-        disponibles: c.producto.disponibles,
+        disponibles: topeStock(c.producto),
         notas: c.notas || '',
       })),
     [carrito]
@@ -165,7 +167,7 @@ export default function Pedidos() {
   });
 
   const agregarProducto = (producto) => {
-    if (producto.disponibles === 0) {
+    if (agotado(producto)) {
       notify(`${producto.nombre} sin inventario`, 'err');
       return;
     }
@@ -173,13 +175,13 @@ export default function Pedidos() {
       const existe = prev.find((c) => c.producto.id === producto.id);
       const paso = pasoRapidoUnidad(producto);
       if (existe) {
-        if (producto.disponibles != null && existe.cantidad + paso > producto.disponibles + 0.000001) {
+        if (topeStock(producto) != null && existe.cantidad + paso > producto.disponibles + 0.000001) {
           notify(`Solo hay ${producto.disponibles} de ${producto.nombre}`, 'err');
           return prev;
         }
         return prev.map((c) => (c.producto.id === producto.id ? { ...c, cantidad: c.cantidad + paso } : c));
       }
-      const inicial = producto.disponibles == null ? 1 : Math.min(1, producto.disponibles);
+      const inicial = topeStock(producto) == null ? 1 : Math.min(1, producto.disponibles);
       return [...prev, { producto, cantidad: Math.round(inicial * factorUnidad(producto)) / factorUnidad(producto) }];
     });
   };
@@ -343,16 +345,16 @@ export default function Pedidos() {
               {productosMenu.map((p) => (
                 <button
                   key={p.id}
-                  className={`producto-card ${p.disponibles === 0 ? 'agotado' : ''}`}
+                  className={`producto-card ${agotado(p) ? 'agotado' : ''}`}
                   onClick={() => agregarProducto(p)}
-                  disabled={p.disponibles === 0}
+                  disabled={agotado(p)}
                 >
                   {p.foto && <img src={p.foto} alt={p.nombre} className="pc-foto" />}
                   <div className="pc-cat">{p.categoria?.nombre || 'Sin categoría'}</div>
                   <div className="pc-nombre">{p.nombre}</div>
                   <div className="pc-precio">{money(p.precio)} / {p.unidad?.abreviatura || 'U'}</div>
                   {p.disponibles != null && (
-                    <div className="pc-disp">{p.disponibles === 0 ? 'Agotado' : `Stock: ${p.disponibles}`}</div>
+                    <div className="pc-disp">{etiquetaStock(p)}</div>
                   )}
                 </button>
               ))}

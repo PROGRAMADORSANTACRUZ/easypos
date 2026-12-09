@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
 import { errorDocumento } from '../documentoCliente.js';
-import { calcularInsumosRequeridos, validarStockSuficiente, descontarInsumos, revertirInsumos } from '../inventarioKits.js';
+import { calcularInsumosRequeridos, validarStockSuficiente, descontarInsumos, revertirInsumos, ventaSinInventarioPermitida } from '../inventarioKits.js';
 import { prepararComandas } from '../impresionCocina.js';
 import { conEventoPedido, registrarEventoPedido, estadoAntesDeReenvio, validarMotivoCancelacion, itemsCanceladosDeEventos } from '../historialPedidos.js';
 import { consultarEntregaPedido, registrarResultadoCocinaTransaccion } from '../historialCocina.js';
@@ -438,12 +438,13 @@ router.post('/online', exigirPermiso('domicilios.crear'), wrap(async (req, res) 
   const validacion = normalizarCantidades(items, productos);
   if (validacion.error) return res.status(400).json({ error: validacion.error });
   const itemsNorm = validacion.items;
+  const sinInventario = await ventaSinInventarioPermitida(prisma);
   for (const it of items) {
     const p = productos.find((x) => x.id === String(it.productoId));
     if (!p) return res.status(404).json({ error: 'Producto no encontrado' });
     const disp = disponibilidadKit(p);
     const cant = Number(it.cantidad);
-    if (disp != null && cant > disp) {
+    if (!sinInventario && disp != null && cant > disp) {
       return res.status(409).json({ error: `Sin inventario suficiente de "${p.nombre}" (disponible ${disp})` });
     }
   }

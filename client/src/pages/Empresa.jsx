@@ -11,7 +11,7 @@ const VACIO = {
   nit: '', razonSocial: '', nombreComercial: '', direccion: '', telefono: '', correo: '',
   softwareId: '', ambienteDIAN: 'PRUEBAS',
   formatoFactura: 'TICKET_80', formatoFacturaVenta: 'TICKET_80', formatoComanda: 'TICKET_80',
-  formatoCortesia: 'TICKET_80', formatoPrefactura: 'TICKET_80',
+  formatoCortesia: 'TICKET_80', formatoPrefactura: 'TICKET_80', venderSinInventario: false,
 };
 
 // Formatos de impresion disponibles por tipo de documento (ancho del ticket/hoja).
@@ -87,6 +87,7 @@ export default function Empresa() {
           formatoComanda: e.formatoComanda || 'TICKET_80',
           formatoCortesia: e.formatoCortesia || 'TICKET_80',
           formatoPrefactura: e.formatoPrefactura || 'TICKET_80',
+          venderSinInventario: Boolean(e.venderSinInventario),
         });
         setLogoActual(e.logo || null);
         setLogo(undefined);
@@ -148,6 +149,7 @@ export default function Empresa() {
       formatoComanda: form.formatoComanda,
       formatoCortesia: form.formatoCortesia,
       formatoPrefactura: form.formatoPrefactura,
+      venderSinInventario: form.venderSinInventario,
       ...(logo !== undefined && { logo }),
       // Campos sensibles: solo se envian si el usuario los tocó.
       ...(certificadoB64 !== undefined && { certificadoDigital: certificadoB64 }),
@@ -312,6 +314,24 @@ export default function Empresa() {
             </select>
           </div>
         </div>
+
+        <h3>Inventario</h3>
+        <label className="row" style={{ gap: 8, alignItems: 'flex-start', cursor: puedeEditar ? 'pointer' : 'default' }}>
+          <input
+            type="checkbox"
+            checked={form.venderSinInventario}
+            onChange={(e) => set('venderSinInventario', e.target.checked)}
+            disabled={!puedeEditar}
+            style={{ marginTop: 3 }}
+          />
+          <span>
+            <b>Vender sin inventario</b>
+            <span className="mini" style={{ display: 'block' }}>
+              Los productos con receta no se bloquean como "Agotado": se pueden vender y sus insumos quedan en negativo
+              hasta que registres la compra o el ajuste en Inventario.
+            </span>
+          </span>
+        </label>
 
         {puedeEditar && (
           <div className="row" style={{ marginTop: 16 }}>

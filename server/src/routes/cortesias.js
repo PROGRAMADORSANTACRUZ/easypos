@@ -3,7 +3,7 @@ import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
 import { reservarNumeroDocumento } from '../numeracionDocumentos.js';
 import { centroPermitido } from '../centrosUsuario.js';
-import { ajustarStockEnBodega, buscarBodegaCompras, validarStockSuficiente } from '../inventarioKits.js';
+import { ajustarStockEnBodega, buscarBodegaCompras, validarStockSuficiente, ventaSinInventarioPermitida } from '../inventarioKits.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -86,11 +86,12 @@ router.post('/', wrap(async (req, res) => {
   const cortesia = await prisma.$transaction(async (tx) => {
     await validarStockSuficiente(tx, requeridos);
     const bodega = requeridos.size ? await buscarBodegaCompras(tx) : null;
+    const permitirNegativo = requeridos.size ? await ventaSinInventarioPermitida(tx) : false;
     const { consecutivo, numero } = await siguienteConsecutivo(tx, companiaCodigo, centroOperacionCodigo);
 
     // Descontar insumos y dejar trazabilidad como movimiento de inventario (SALIDA)
     for (const [itemId, cantidad] of requeridos.entries()) {
-      await ajustarStockEnBodega(tx, itemId, bodega.id, -cantidad);
+      await ajustarStockEnBodega(tx, itemId, bodega.id, -cantidad, { permitirNegativo });
       await tx.movimientoInventario.create({
         data: {
           itemId,

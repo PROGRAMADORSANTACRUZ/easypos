@@ -27,10 +27,26 @@ export async function buscarBodegaCompras(tx) {
   return bodega;
 }
 
-export async function ajustarStockEnBodega(tx, itemId, bodegaId, diferencia) {
+// Interruptor "Vender sin inventario" de Empresa: las ventas no se bloquean y los insumos pueden quedar en negativo.
+export async function ventaSinInventarioPermitida(tx) {
+  try {
+    const empresa = await tx.empresa?.findFirst({ orderBy: { createdAt: 'asc' }, select: { venderSinInventario: true } });
+    return Boolean(empresa?.venderSinInventario);
+  } catch {
+    return false;
+  }
+}
+
+export async function ajustarStockEnBodega(tx, itemId, bodegaId, diferencia, { permitirNegativo = false } = {}) {
   if (!diferencia) return;
   const clave = { itemId_bodegaId: { itemId, bodegaId } };
-  if (diferencia < 0) {
+  if (diferencia < 0 && permitirNegativo) {
+    await tx.inventarioItemBodega.upsert({
+      where: clave,
+      create: { itemId, bodegaId, stock: diferencia },
+      update: { stock: { increment: diferencia } },
+    });
+  } else if (diferencia < 0) {
     const actualizado = await tx.inventarioItemBodega.updateMany({
       where: { itemId, bodegaId, stock: { gte: -diferencia } },
       data: { stock: { decrement: -diferencia } },
@@ -55,6 +71,7 @@ export async function ajustarStockEnBodega(tx, itemId, bodegaId, diferencia) {
 // Valida que haya stock suficiente en Compras para los insumos requeridos.
 export async function validarStockSuficiente(tx, requeridos) {
   if (requeridos.size === 0) return;
+  if (await ventaSinInventarioPermitida(tx)) return;
   const bodega = await buscarBodegaCompras(tx);
   const existencias = await tx.inventarioItemBodega.findMany({
     where: { itemId: { in: [...requeridos.keys()] }, bodegaId: bodega.id },
@@ -74,9 +91,10 @@ export async function validarStockSuficiente(tx, requeridos) {
 // Descuenta insumos de Compras y deja registro en MovimientoInventario.
 export async function descontarInsumos(tx, requeridos, { documentoReferencia } = {}) {
   const bodega = requeridos.size ? await buscarBodegaCompras(tx) : null;
+  const permitirNegativo = requeridos.size ? await ventaSinInventarioPermitida(tx) : false;
   for (const [itemId, cantidad] of requeridos.entries()) {
     if (cantidad <= 0) continue;
-    await ajustarStockEnBodega(tx, itemId, bodega.id, -cantidad);
+    await ajustarStockEnBodega(tx, itemId, bodega.id, -cantidad, { permitirNegativo });
     await tx.movimientoInventario.create({
       data: { itemId, bodegaId: bodega.id, tipoMovimiento: 'SALIDA', cantidad, documentoReferencia: documentoReferencia || null },
     });

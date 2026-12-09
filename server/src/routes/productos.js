@@ -5,6 +5,7 @@ import { prepararComandas } from '../impresionCocina.js';
 import { sincronizarItemsSiesa } from '../siesaProductos.js';
 import { costoReceta, recalcularCostosPlatos } from '../costeoPlatos.js';
 import { importarProductos } from '../importarProductos.js';
+import { ventaSinInventarioPermitida } from '../inventarioKits.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -36,7 +37,8 @@ router.get('/', wrap(async (req, res) => {
       componentes: { include: { item: true } },
     },
   });
-  res.json(productos.map((p) => ({ ...p, disponibles: disponibilidadKit(p) })));
+  const sinInventario = await ventaSinInventarioPermitida(prisma);
+  res.json(productos.map((p) => ({ ...p, disponibles: disponibilidadKit(p), ...(sinInventario && { venderSinInventario: true }) })));
 }));
 
 router.post('/siesa/importar', wrap(async (req, res) => {

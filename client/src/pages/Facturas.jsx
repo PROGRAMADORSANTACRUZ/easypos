@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
 import { MAX_DOCUMENTO, soloDigitos } from '../documento.js';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
+import { agotado, etiquetaStock } from '../stockVenta.js';
 import { Icon } from '../icons.jsx';
 import { Logo, overlayCierre } from '../components/ui/index.jsx';
 import { useAuth, useToast } from '../App.jsx';
@@ -22,6 +23,7 @@ import { valorBrutoLinea } from '../promocionesMotor.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
+
 
 // Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
 function numeroDian(f) {
@@ -1248,7 +1250,7 @@ export default function Facturas({ electronica = true }) {
   };
 
   const agregarDirecta = (producto) => {
-    if (producto.disponibles === 0) return notify(`${producto.nombre} sin inventario`, 'err');
+    if (agotado(producto)) return notify(`${producto.nombre} sin inventario`, 'err');
     if (esProductoPesable(producto)) return abrirPeso(producto);
     const factor = Number(producto.unidad?.factorConversion) > 0 ? Number(producto.unidad.factorConversion) : 1;
     const pasoRapido = factor > 1 ? 0.1 : 1;
@@ -2268,16 +2270,16 @@ export default function Facturas({ electronica = true }) {
                     {productosMenu.map((p) => (
                       <button
                         key={p.id}
-                        className={`producto-card ${p.disponibles === 0 ? 'agotado' : ''}`}
+                        className={`producto-card ${agotado(p) ? 'agotado' : ''}`}
                         onClick={() => { agregarDirecta(p); setBusquedaProd(''); if (!esProductoPesable(p)) volverAlBuscador(); }}
-                        disabled={p.disponibles === 0}
+                        disabled={agotado(p)}
                       >
                         {p.foto && <img src={p.foto} alt={p.nombre} className="pc-foto" />}
                         <div className="pc-cat">{p.categoria?.nombre || 'Sin categoría'}</div>
                         <div className="pc-nombre">{p.nombre}</div>
                         <div className="pc-precio">{money(p.precio)} / {p.unidad?.abreviatura || 'U'}</div>
                         {p.disponibles != null && (
-                          <div className="pc-disp">{p.disponibles === 0 ? 'Agotado' : `Stock: ${p.disponibles}`}</div>
+                          <div className="pc-disp">{etiquetaStock(p)}</div>
                         )}
                       </button>
                     ))}
