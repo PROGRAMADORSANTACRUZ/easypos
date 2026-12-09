@@ -4,6 +4,7 @@ import { api, money } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
+import { imprimirCierreCaja } from '../tirillaCierre.js';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { PageHeader, Modal, Button, EmptyState, LoadingState } from '../components/ui/index.jsx';
 
@@ -314,9 +315,18 @@ export default function Caja() {
                       {aperturaPagosAbierta === ap.id ? 'Ocultar' : 'Ver desglose'}
                     </button>
                   </td>
-                  <td style={{ textAlign: 'right' }}>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {puedeCerrar && ap.estado === 'ABIERTA' && (
                       <Button variant="secondary" size="sm" onClick={() => cerrar(ap)}>Cerrar</Button>
+                    )}
+                    {ap.estado === 'CERRADA' && (
+                      <button
+                        className="btn btn-sm"
+                        title={`Reimprimir la tirilla del cierre${ap.numeroCierre ? ` N.º ${ap.numeroCierre}` : ''}`}
+                        onClick={() => imprimirCierreCaja(ap.id).catch((err) => notify(err.message, 'err'))}
+                      >
+                        <Icon name="receipt" size={15} /> Tirilla{ap.numeroCierre ? ` #${ap.numeroCierre}` : ''}
+                      </button>
                     )}
                   </td>
                 </tr>

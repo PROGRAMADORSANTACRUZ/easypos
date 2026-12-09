@@ -33,6 +33,7 @@ async function entorno(t) {
         Object.assign(apertura, data);
         return apertura;
       },
+      aggregate: async () => ({ _max: { numeroCierre: aperturas.reduce((max, item) => Math.max(max, item.numeroCierre || 0), 0) || null } }),
       updateMany: async ({ where, data }) => {
         const filas = aperturas.filter((item) => item.id === where.id
           && (where.avisosRecogida?.lt === undefined || (item.avisosRecogida || 0) < where.avisosRecogida.lt));

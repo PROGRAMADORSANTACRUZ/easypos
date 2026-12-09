@@ -410,6 +410,7 @@ model AperturaCaja {
   observacionCierre String? @map("ObservacionCierre")
   cuadreMedios      Json?   @map("CuadreMedios")
   avisosRecogida    Int     @default(0) @map("AvisosRecogida")
+  numeroCierre      Int?    @unique @map("NumeroCierre")
   facturas      Factura[]
   facturasVenta FacturaVenta[]
   movimientos   MovimientoCaja[]

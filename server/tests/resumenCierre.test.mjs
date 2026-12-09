@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { armarResumenCierre } from '../src/routes/aperturas.js';
+import { htmlTirillaCierre } from '../../client/src/tirillaCierreHtml.js';
+
+const apertura = {
+  numeroCierre: 7, estado: 'CERRADA', valorInicial: 100000, valorEsperado: 150000, valorContado: 149000, diferencia: -1000,
+  fechaApertura: '2026-12-09T12:00:00Z', fechaCierre: '2026-12-09T23:30:00Z', caja: { nombre: 'Caja 1' }, usuario: { nombre: 'Ana Pérez', usuario: 'ana' },
+};
+const cuadre = {
+  totalVentas: 95000, totalPropinas: 0, totalEfectivo: 50000, totalIngresos: 0, totalEgresos: 0, totalRecogidas: 0, valorEsperado: 150000,
+  desglosePagos: [{ metodo: 'EFE', monto: 50000 }, { metodo: 'CREDITO', monto: 30000 }, { metodo: 'QR', monto: 15000 }],
+  medios: [{ id: 'EFE', nombre: 'Efectivo' }, { id: 'QR', nombre: 'QR Bancolombia' }],
+};
+
+test('el resumen del cierre separa contado y credito, suma descuentos y ordena los mas vendidos', () => {
+  const r = armarResumenCierre({
+    apertura,
+    cuadre,
+    documentos: [
+      { credito: false, total: 50000, prefijo: 'FE', numeroFactura: 11 },
+      { credito: true, total: 30000, prefijo: 'FE', numeroFactura: 12 },
+      { credito: false, total: 15000, prefijo: 'FE', numeroFactura: 10 },
+    ],
+    detalles: [
+      { productoCodigo: 'A1', productoNombre: 'AGUACATE', unidad: 'KG', cantidad: 0.25, total: 3250, descuento: 0 },
+      { productoCodigo: 'A1', productoNombre: 'AGUACATE', unidad: 'KG', cantidad: 1.5, total: 19500, descuento: 0 },
+      { productoCodigo: 'C2', productoNombre: 'COCA COLA', unidad: 'U', cantidad: 3, total: 10000, descuento: 2000, promocion: '3x2' },
+      { productoCodigo: 'P3', productoNombre: 'PAN', unidad: 'U', cantidad: 10, total: 62250, descuento: 500, promocion: '3x2' },
+    ],
+    devoluciones: [{ prefijo: 'DV', numero: 3, total: 5000, facturaPrefijo: 'FE', facturaNumero: 11 }],
+  });
+  assert.equal(r.numeroCierre, 7);
+  assert.equal(r.cajero, 'Ana Pérez');
+  assert.deepEqual(r.facturas.contado, { cantidad: 2, total: 65000 });
+  assert.deepEqual(r.facturas.credito, { cantidad: 1, total: 30000 });
+  assert.deepEqual(r.facturas.rangos, [{ prefijo: 'FE', desde: 10, hasta: 12, cantidad: 3 }]);
+  assert.deepEqual(r.formasPago.map((p) => p.nombre), ['Efectivo', 'Crédito', 'QR Bancolombia']);
+  assert.deepEqual(r.descuentos, { total: 2500, porPromocion: [{ nombre: '3x2', valor: 2500 }] });
+  assert.deepEqual(r.masVendidos.map((p) => [p.nombre, p.cantidad, p.valor]), [['PAN', 10, 62250], ['AGUACATE', 1.75, 22750], ['COCA COLA', 3, 10000]]);
+  assert.deepEqual(r.devoluciones, { cantidad: 1, total: 5000, lista: [{ documento: 'DV3', factura: 'FE11', total: 5000 }] });
+
+  const html = htmlTirillaCierre(r, { empresa: { nombreComercial: 'MI NEGOCIO', nit: '900' } });
+  for (const texto of ['CIERRE DE CAJA N.º 000007', 'ANA PÉREZ', 'A crédito (1)', 'QR Bancolombia', 'DV3', 'PAN', 'Faltante']) {
+    assert.ok(html.includes(texto), `falta "${texto}" en la tirilla`);
+  }
+});

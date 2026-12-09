@@ -341,6 +341,112 @@ router.get('/:id/cuadre', wrap(async (req, res) => {
   res.json({ valorInicial: ap.valorInicial, ...cuadre });
 }));
 
+// Arma el resumen de la tirilla de cierre a partir de lo que ya se consulto (funcion pura, se prueba sola).
+export function armarResumenCierre({ apertura, cuadre, documentos = [], detalles = [], devoluciones = [] }) {
+  const sumar = (lista, campo) => redondear(lista.reduce((suma, item) => suma + (Number(item[campo]) || 0), 0));
+  const contado = documentos.filter((doc) => !doc.credito);
+  const credito = documentos.filter((doc) => doc.credito);
+
+  // Rango de consecutivos por prefijo (ej. FE 120 a FE 150).
+  const rangos = new Map();
+  for (const doc of documentos) {
+    const prefijo = doc.prefijo || '';
+    const rango = rangos.get(prefijo) || { prefijo, desde: doc.numeroFactura, hasta: doc.numeroFactura, cantidad: 0 };
+    rango.desde = Math.min(rango.desde, doc.numeroFactura);
+    rango.hasta = Math.max(rango.hasta, doc.numeroFactura);
+    rango.cantidad += 1;
+    rangos.set(prefijo, rango);
+  }
+
+  const productos = new Map();
+  const promociones = new Map();
+  for (const linea of detalles) {
+    const nombre = linea.productoNombre || linea.productoCodigo || 'Producto';
+    const clave = linea.productoCodigo || nombre;
+    const fila = productos.get(clave) || { nombre, unidad: linea.unidad || 'U', cantidad: 0, valor: 0 };
+    fila.cantidad += Number(linea.cantidad) || 0;
+    fila.valor += Number(linea.total) || 0;
+    productos.set(clave, fila);
+    if (Number(linea.descuento) > 0) {
+      const promo = linea.promocion || 'Descuento';
+      promociones.set(promo, (promociones.get(promo) || 0) + Number(linea.descuento));
+    }
+  }
+  const masVendidos = [...productos.values()]
+    .map((fila) => ({ ...fila, cantidad: Math.round(fila.cantidad * 1000) / 1000, valor: redondear(fila.valor) }))
+    .sort((a, b) => b.valor - a.valor || b.cantidad - a.cantidad)
+    .slice(0, 5);
+
+  const nombreMedio = (metodo) => cuadre.medios.find((medio) => medio.id === metodo)?.nombre
+    || (/^CR[EÉ]DITO$/i.test(metodo) ? 'Crédito' : metodo);
+  const base = cuadre.cuadreMedios?.base;
+
+  return {
+    numeroCierre: apertura.numeroCierre ?? null,
+    caja: apertura.caja?.nombre || 'Caja',
+    cajero: apertura.usuario?.nombre || apertura.usuario?.usuario || '',
+    fechaApertura: apertura.fechaApertura,
+    fechaCierre: apertura.fechaCierre,
+    estado: apertura.estado,
+    valorInicial: apertura.valorInicial || 0,
+    facturas: {
+      cantidad: documentos.length,
+      contado: { cantidad: contado.length, total: sumar(contado, 'total') },
+      credito: { cantidad: credito.length, total: sumar(credito, 'total') },
+      rangos: [...rangos.values()].sort((a, b) => a.prefijo.localeCompare(b.prefijo)),
+    },
+    totalVentas: cuadre.totalVentas,
+    totalPropinas: cuadre.totalPropinas,
+    formasPago: cuadre.desglosePagos.map((pago) => ({ metodo: pago.metodo, nombre: nombreMedio(pago.metodo), monto: pago.monto })),
+    descuentos: {
+      total: redondear([...promociones.values()].reduce((suma, valor) => suma + valor, 0)),
+      porPromocion: [...promociones.entries()].map(([nombre, valor]) => ({ nombre, valor: redondear(valor) })).sort((a, b) => b.valor - a.valor),
+    },
+    devoluciones: {
+      cantidad: devoluciones.length,
+      total: sumar(devoluciones, 'total'),
+      lista: devoluciones.map((dev) => ({
+        documento: `${dev.prefijo || ''}${dev.numero}`, factura: `${dev.facturaPrefijo || ''}${dev.facturaNumero}`, total: redondear(dev.total || 0),
+      })),
+    },
+    masVendidos,
+    unidadesVendidas: Math.round(detalles.reduce((suma, linea) => suma + (Number(linea.cantidad) || 0), 0) * 1000) / 1000,
+    movimientos: { ingresos: cuadre.totalIngresos, egresos: cuadre.totalEgresos, recogidas: cuadre.totalRecogidas },
+    efectivoVentas: cuadre.totalEfectivo,
+    valorEsperado: apertura.estado === 'CERRADA' && apertura.valorEsperado != null ? apertura.valorEsperado : cuadre.valorEsperado,
+    valorContado: apertura.valorContado ?? null,
+    diferencia: apertura.diferencia ?? null,
+    baseContada: base?.contado ?? null,
+    observacion: apertura.observacionCierre || null,
+  };
+}
+
+// Resumen del turno para la tirilla de cierre (se puede reimprimir despues de cerrada).
+router.get('/:id/resumen-cierre', wrap(async (req, res) => {
+  const ap = await prisma.aperturaCaja.findUnique({ where: { id: String(req.params.id) }, include: conRelaciones });
+  if (!ap) return res.status(404).json({ error: 'Apertura no encontrada' });
+  const where = { aperturaId: ap.id };
+  const select = { id: true, credito: true, total: true, prefijo: true, numeroFactura: true };
+  const camposLinea = { productoCodigo: true, productoNombre: true, unidad: true, cantidad: true, total: true, descuento: true, promocion: true };
+  const [cuadre, facturas, ventas, devoluciones] = await Promise.all([
+    calcularCuadre(ap),
+    prisma.factura.findMany({ where, select }),
+    prisma.facturaVenta.findMany({ where, select }),
+    prisma.devolucion.findMany({ where, select: { prefijo: true, numero: true, total: true, facturaPrefijo: true, facturaNumero: true }, orderBy: { numero: 'asc' } }).catch(() => []),
+  ]);
+  const [lineasFactura, lineasVenta] = await Promise.all([
+    facturas.length ? prisma.facturaDetalle.findMany({ where: { facturaId: { in: facturas.map((f) => f.id) } }, select: camposLinea }) : [],
+    ventas.length ? prisma.facturaVentaDetalle.findMany({ where: { facturaVentaId: { in: ventas.map((f) => f.id) } }, select: camposLinea }) : [],
+  ]);
+  res.json(armarResumenCierre({
+    apertura: ap,
+    cuadre: { ...cuadre, cuadreMedios: ap.cuadreMedios },
+    documentos: [...facturas, ...ventas],
+    detalles: [...lineasFactura, ...lineasVenta],
+    devoluciones,
+  }));
+}));
+
 // Abrir caja (crea la apertura en estado ABIERTA)
 router.post('/', wrap(async (req, res) => {
   const { cajaId, valorInicial } = req.body;
@@ -429,21 +535,32 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
     }
     const diferencia = valorContado == null ? null : Math.round((valorContado - cuadre.valorEsperado) * 100) / 100;
 
-    const ap = await prisma.aperturaCaja.update({
-      where: { id: String(req.params.id) },
-      data: {
-        fechaCierre: new Date(),
-        estado: 'CERRADA',
-        totalVentas: cuadre.totalVentas,
-        totalEfectivo: cuadre.totalEfectivo,
-        valorEsperado: cuadre.valorEsperado,
-        valorContado,
-        diferencia,
-        observacionCierre: req.body?.observacion ? String(req.body.observacion) : null,
-        ...(cuadreMedios !== undefined && { cuadreMedios }),
-      },
-      include: conRelaciones,
-    });
+    const datosCierre = {
+      fechaCierre: new Date(),
+      estado: 'CERRADA',
+      totalVentas: cuadre.totalVentas,
+      totalEfectivo: cuadre.totalEfectivo,
+      valorEsperado: cuadre.valorEsperado,
+      valorContado,
+      diferencia,
+      observacionCierre: req.body?.observacion ? String(req.body.observacion) : null,
+      ...(cuadreMedios !== undefined && { cuadreMedios }),
+    };
+    // Consecutivo del cierre: el siguiente al mayor; si otra caja toma el mismo numero a la vez, se reintenta.
+    let ap;
+    for (let intento = 0; ; intento += 1) {
+      const { _max } = await prisma.aperturaCaja.aggregate({ _max: { numeroCierre: true } });
+      try {
+        ap = await prisma.aperturaCaja.update({
+          where: { id: String(req.params.id) },
+          data: { ...datosCierre, numeroCierre: (_max.numeroCierre || 0) + 1 },
+          include: conRelaciones,
+        });
+        break;
+      } catch (error) {
+        if (error.code !== 'P2002' || intento >= 4) throw error;
+      }
+    }
     await auditar({ req, accion: 'CERRAR', entidad: 'apertura_caja', entidadId: ap.id, detalle: `Cierre ${ap.caja?.nombre || 'caja'} • esperado ${cuadre.valorEsperado}${valorContado != null ? ` • contado ${valorContado} • dif ${diferencia}` : ''}` });
     res.json(ap);
   } catch (e) {

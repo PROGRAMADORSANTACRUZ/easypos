@@ -33,8 +33,11 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP);
     ${tablasFacturas}
-    INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');`);
+    INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');
+    INSERT INTO "AperturasCaja" VALUES ('00000000-0000-0000-0000-000000000002', 'CERRADA', '2026-12-02', '2026-12-02 20:00'),
+      ('00000000-0000-0000-0000-000000000001', 'CERRADA', '2026-12-01', '2026-12-01 20:00'), ('00000000-0000-0000-0000-000000000003', 'ABIERTA', '2026-12-03', NULL);`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };
   assert.deepEqual(await asegurarEsquema(cliente, { log: silencioso }), { listo: true, errores: [] });
@@ -48,6 +51,9 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   assert.equal(logo.rows.length, 1);
   const modoPrueba = await db.query(`SELECT column_default FROM information_schema.columns WHERE table_name = 'TiposDocumento' AND column_name = 'ModoPrueba'`);
   assert.equal(modoPrueba.rows[0]?.column_default, 'false');
+  // Los cierres anteriores quedan numerados en orden; la caja abierta no lleva numero.
+  const cierres = await db.query(`SELECT "NumeroCierre" FROM "AperturasCaja" ORDER BY "FechaApertura"`);
+  assert.deepEqual(cierres.rows.map((r) => r.NumeroCierre), [1, 2, null]);
 });
 
 test('copia las devoluciones ya registradas a la tabla de su factura y su detalle, una sola vez', async () => {
@@ -59,6 +65,7 @@ test('copia las devoluciones ya registradas a la tabla de su factura y su detall
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
+    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP);
     ${tablasFacturas}`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };

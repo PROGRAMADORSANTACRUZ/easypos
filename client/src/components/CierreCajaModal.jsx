@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { useToast } from '../App.jsx';
+import { abrirVentanaVacia } from '../print.js';
+import { imprimirCierreCaja } from '../tirillaCierre.js';
 
 export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
   const notify = useToast();
@@ -28,6 +30,8 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
       notify('Los valores contados deben ser no negativos y tener máximo dos decimales', 'err');
       return;
     }
+    // La ventana de impresion se abre antes de cualquier await (si no, el navegador la bloquea).
+    const ventana = abrirVentanaVacia();
     setGuardando(true);
     try {
       await api.post(`/aperturas/${apertura.id}/cerrar`, {
@@ -40,8 +44,11 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
         observacion: obs.trim() || null,
       });
       notify('Caja cerrada');
+      imprimirCierreCaja(apertura.id, ventana)
+        .catch((err) => notify(`La caja se cerró, pero no se pudo imprimir la tirilla: ${err.message}`, 'err'));
       onCerrada?.();
     } catch (err) {
+      ventana?.close();
       notify(err.message, 'err');
     } finally {
       setGuardando(false);
