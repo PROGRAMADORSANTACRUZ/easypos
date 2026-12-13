@@ -17,6 +17,7 @@ const CLASES = [
   'FACTURA DE VENTA (NO ELECTRONICA)',
   'INGRESO',
   'EGRESO',
+  'SOLICITUD DE COMPRA DIRECTA',
   'OTRO',
 ];
 
@@ -40,7 +41,16 @@ const VACIO = {
   centroOperacionCodigo: '',
   activo: true,
   modoPrueba: false,
+  bodegasTexto: '',
 };
+
+// Clases cuyo documento elige bodega (se configuran aqui, una por linea: codigo - nombre).
+const CLASES_CON_BODEGAS = ['SOLICITUD DE COMPRA DIRECTA'];
+const bodegasATexto = (bodegas) => (Array.isArray(bodegas) ? bodegas.map((b) => (b.nombre ? `${b.codigo} - ${b.nombre}` : b.codigo)).join('\n') : '');
+const textoABodegas = (texto) => String(texto || '').split(/\r?\n/).map((linea) => linea.trim()).filter(Boolean).map((linea) => {
+  const [codigo, ...resto] = linea.split(/\s*[-–]\s*/);
+  return { codigo: codigo.trim(), nombre: resto.join(' - ').trim() };
+});
 
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
 
@@ -118,6 +128,7 @@ export default function TiposDocumento() {
       centroOperacionCodigo: r.centroOperacionCodigo || '',
       activo: r.activo !== false,
       modoPrueba: !!r.modoPrueba,
+      bodegasTexto: bodegasATexto(r.bodegas),
     });
     setModal(true);
   };
@@ -127,13 +138,16 @@ export default function TiposDocumento() {
     e.preventDefault();
     if (!form.clase.trim()) return notify('La clase es obligatoria', 'err');
     if (!form.codigo.trim()) return notify('El código (C.O) es obligatorio', 'err');
+    const { bodegasTexto, ...datos } = form;
+    const payload = { ...datos, bodegas: CLASES_CON_BODEGAS.includes(form.clase) ? textoABodegas(bodegasTexto) : null };
+    if (CLASES_CON_BODEGAS.includes(form.clase) && !payload.bodegas.length) return notify('Escribe al menos una bodega (una por línea: código - nombre)', 'err');
     try {
       setGuardando(true);
       if (editId) {
-        await api.put(`/tipos-documento/${editId}`, form);
+        await api.put(`/tipos-documento/${editId}`, payload);
         notify('Tipo de documento actualizado');
       } else {
-        await api.post('/tipos-documento', form);
+        await api.post('/tipos-documento', payload);
         notify('Tipo de documento creado');
       }
       cerrar();
@@ -358,6 +372,13 @@ export default function TiposDocumento() {
                 <input placeholder="Ej. MA1C" value={form.prefijo} onChange={(e) => set('prefijo', e.target.value.toUpperCase())} style={{ textTransform: 'uppercase' }} />
               </div>
             </div>
+            {CLASES_CON_BODEGAS.includes(form.clase) && (
+              <div className="field">
+                <label>Bodegas (una por línea: código - nombre)</label>
+                <textarea rows={4} placeholder={'42001 - Bodega principal\n42002 - Cocina'} value={form.bodegasTexto} onChange={(e) => set('bodegasTexto', e.target.value)} />
+                <span className="mini">Son las bodegas de Siesa que se pueden elegir en cada ítem de la solicitud.</span>
+              </div>
+            )}
             <div className="field">
               <label>Tipo identificación</label>
               <input value={form.tipoIdentificacion} onChange={(e) => set('tipoIdentificacion', e.target.value)} />

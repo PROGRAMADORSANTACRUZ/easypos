@@ -46,7 +46,7 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   assert.deepEqual(tablas.rows.map((r) => r.table_name), ['Devoluciones', 'DevolucionesDetalle', 'Impresoras']);
   const permisos = await db.query(`SELECT r.nombre || ':' || p.codigo AS permiso FROM "RolPermiso" rp
     JOIN "Rol" r ON r.id = rp."rolId" JOIN "Permiso" p ON p.id = rp."permisoId" ORDER BY 1`);
-  assert.deepEqual(permisos.rows.map((r) => r.permiso), ['ADMIN:devoluciones.crear', 'ADMIN:devoluciones.ver', 'CAJERO:devoluciones.crear', 'CAJERO:devoluciones.ver']);
+  assert.deepEqual(permisos.rows.map((r) => r.permiso), ['ADMIN:devoluciones.crear', 'ADMIN:devoluciones.ver', 'ADMIN:solicitudes_compra.crear', 'ADMIN:solicitudes_compra.ver', 'CAJERO:devoluciones.crear', 'CAJERO:devoluciones.ver']);
   const logo = await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Empresa' AND column_name = 'Logo'`);
   assert.equal(logo.rows.length, 1);
   const modoPrueba = await db.query(`SELECT column_default FROM information_schema.columns WHERE table_name = 'TiposDocumento' AND column_name = 'ModoPrueba'`);
@@ -54,6 +54,8 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
   // Los cierres anteriores quedan numerados en orden; la caja abierta no lleva numero.
   const cierres = await db.query(`SELECT "NumeroCierre" FROM "AperturasCaja" ORDER BY "FechaApertura"`);
   assert.deepEqual(cierres.rows.map((r) => r.NumeroCierre), [1, 2, null]);
+  const solicitudes = await db.query(`SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'SolicitudesCompra%' ORDER BY 1`);
+  assert.deepEqual(solicitudes.rows.map((r) => r.table_name), ['SolicitudesCompra', 'SolicitudesCompraDetalle']);
 });
 
 test('copia las devoluciones ya registradas a la tabla de su factura y su detalle, una sola vez', async () => {

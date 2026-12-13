@@ -344,6 +344,7 @@ model TipoDocumento {
   tipoIdentificacion  String?   @db.VarChar(50)  @map("TipoIdentificacion")
   activo              Boolean   @default(true)   @map("Activo")
   modoPrueba          Boolean   @default(false)  @map("ModoPrueba")      // true = no se envia a Factus/DIAN (pruebas)
+  bodegas             Json?     @map("Bodegas")                         // [{ codigo, nombre }] que se eligen en el documento (ej. solicitud de compra)
   companiaCodigo      String?   @db.VarChar(3)   @map("CompaniaCodigo")
   centroOperacionCodigo String? @db.VarChar(10)  @map("CentroOperacionCodigo")
   compania            Compania? @relation(fields: [companiaCodigo], references: [codigo], onDelete: Restrict, onUpdate: Cascade)
@@ -1554,4 +1555,56 @@ model DevolucionDetalle {
   @@index([devolucionId])
   @@index([facturaDetalleId])
   @@map("DevolucionesDetalle")
+}
+
+// Solicitud de compra directa (documento SOL de Siesa): encabezado. El envio a Siesa lo hace otro proceso
+// (Estado PENDIENTE -> ENVIADA/ERROR, FechaEnvioSiesa y RespuestaSiesa).
+model SolicitudCompra {
+  id                    String    @id @default(uuid()) @db.Uuid @map("Id")
+  tipoDocumentoId       String?   @db.Uuid @map("TipoDocumentoId")
+  companiaCodigo        String?   @db.VarChar(3) @map("CompaniaCodigo")
+  centroOperacionCodigo String    @db.VarChar(10) @map("CentroOperacionCodigo")
+  tipoDocumentoCodigo   String    @db.VarChar(20) @map("TipoDocumentoCodigo")
+  numero                Int       @map("Numero")
+  fecha                 DateTime  @default(now()) @map("Fecha")
+  notas                 String?   @map("Notas")
+  solicitanteId         String?   @db.Uuid @map("SolicitanteId")
+  solicitanteUsuario    String?   @db.VarChar(50) @map("SolicitanteUsuario")
+  solicitanteNombre     String?   @db.VarChar(200) @map("SolicitanteNombre")
+  estado                String    @default("PENDIENTE") @db.VarChar(30) @map("Estado")
+  fechaEnvioSiesa       DateTime? @map("FechaEnvioSiesa")
+  respuestaSiesa        String?   @map("RespuestaSiesa")
+  createdAt             DateTime  @default(now()) @map("FechaCreacion")
+  detalle               SolicitudCompraDetalle[]
+
+  @@unique([centroOperacionCodigo, tipoDocumentoCodigo, numero], map: "SolicitudesCompra_documento_key")
+  @@index([fecha], map: "SolicitudesCompra_Fecha_idx")
+  @@index([estado], map: "SolicitudesCompra_Estado_idx")
+  @@map("SolicitudesCompra")
+}
+
+// Lineas de la solicitud de compra: referencia, bodega, motivo, unidad y cantidad solicitada.
+model SolicitudCompraDetalle {
+  id                    String          @id @default(uuid()) @db.Uuid @map("Id")
+  solicitudId           String          @db.Uuid @map("SolicitudId")
+  solicitud             SolicitudCompra @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  centroOperacionCodigo String          @db.VarChar(10) @map("CentroOperacionCodigo")
+  tipoDocumentoCodigo   String          @db.VarChar(20) @map("TipoDocumentoCodigo")
+  numero                Int             @map("Numero")
+  linea                 Int             @map("Linea")
+  itemId                Int?            @map("ItemId")
+  referencia            String?         @db.VarChar(50) @map("Referencia")
+  siesaItemId           String?         @db.VarChar(50) @map("SiesaItemId")
+  descripcion           String          @db.VarChar(250) @map("Descripcion")
+  bodegaCodigo          String          @db.VarChar(20) @map("BodegaCodigo")
+  bodegaNombre          String?         @db.VarChar(100) @map("BodegaNombre")
+  motivo                String          @default("01") @db.VarChar(10) @map("Motivo")
+  unidadMedida          String          @db.VarChar(20) @map("UnidadMedida")
+  cantidadSolicitada    Float           @map("CantidadSolicitada")
+  notas                 String?         @map("Notas")
+  createdAt             DateTime        @default(now()) @map("FechaCreacion")
+
+  @@index([solicitudId], map: "SolicitudesCompraDetalle_SolicitudId_idx")
+  @@index([referencia], map: "SolicitudesCompraDetalle_Referencia_idx")
+  @@map("SolicitudesCompraDetalle")
 }

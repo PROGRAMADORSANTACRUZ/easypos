@@ -14,6 +14,7 @@ import meserasRouter from './routes/meseras.js';
 import cocinerosRouter from './routes/cocineros.js';
 import impresorasRouter from './routes/impresoras.js';
 import devolucionesRouter from './routes/devoluciones.js';
+import solicitudesCompraRouter from './routes/solicitudesCompra.js';
 import { asegurarEsquema, estadoEsquema } from './esquemaRequerido.js';
 import preparacionCocinaRouter from './routes/preparacionCocina.js';
 import productosRouter from './routes/productos.js';
@@ -124,6 +125,7 @@ app.use('/api/productos', requireAuth, (req, res, next) => {
   return permisoPorMetodo('productos')(req, res, next);
 }, productosRouter);
 app.use('/api/inventario', requireAuth, permisoPorMetodo('inventario'), inventarioRouter);
+app.use('/api/solicitudes-compra', requireAuth, permisoPorMetodo('solicitudes_compra'), solicitudesCompraRouter);
 app.use('/api/bajas', requireAuth, bajasRouter);
 app.use('/api/ensambles', requireAuth, permisoPorMetodo('inventario'), ensamblesRouter);
 app.use('/api/bodegas', requireAuth, permisoPorMetodo('bodegas'), bodegasRouter);

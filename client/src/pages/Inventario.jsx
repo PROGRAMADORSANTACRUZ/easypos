@@ -3,7 +3,8 @@ import ExcelJS from 'exceljs';
 import { api, money } from '../api.js';
 import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
 import { Icon } from '../icons.jsx';
-import { useToast } from '../App.jsx';
+import { useAuth, useToast } from '../App.jsx';
+import SolicitudCompra from '../components/SolicitudCompra.jsx';
 import { PageHeader, Modal, Button, EmptyState } from '../components/ui/index.jsx';
 import { MARCA } from '../marca.js';
 
@@ -161,6 +162,9 @@ export default function Inventario() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [actualizandoSiesa, setActualizandoSiesa] = useState(false);
+  const [solicitudAbierta, setSolicitudAbierta] = useState(false);
+  const { user } = useAuth();
+  const puedeSolicitar = ['solicitudes_compra.crear', 'solicitudes_compra.ver'].some((p) => (user?.permisos || []).includes(p));
   const notify = useToast();
 
   const cargar = async () => {
@@ -269,6 +273,11 @@ export default function Inventario() {
         subtitle="Insumos que consumen los productos (kits). El stock baja al facturar."
         actions={(
           <>
+            {puedeSolicitar && (
+              <Button variant="secondary" icon="compras" onClick={() => setSolicitudAbierta(true)}>
+                Solicitud de compra
+              </Button>
+            )}
             {MARCA.siesa && <Button variant="secondary" icon="reload" onClick={actualizarDesdeSiesa} loading={actualizandoSiesa}>
               Actualizar Siesa
             </Button>}
@@ -424,6 +433,7 @@ export default function Inventario() {
           </form>
         </Modal>
       )}
+      {solicitudAbierta && <SolicitudCompra insumos={items} onClose={() => setSolicitudAbierta(false)} />}
     </div>
   );
 }

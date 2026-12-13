@@ -706,6 +706,7 @@ tbody tr:last-child td { border-bottom: none; }
 .modal--sm { max-width: 460px; }
 .modal--md { max-width: 640px; }
 .modal--lg { max-width: 860px; }
+.modal--xl { max-width: 1180px; }
 .modal-x {
   display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; flex: 0 0 auto;

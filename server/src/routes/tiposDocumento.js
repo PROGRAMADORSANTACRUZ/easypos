@@ -1,7 +1,9 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
 import { centroPermitido } from '../centrosUsuario.js';
+import { normalizarBodegas } from '../solicitudesCompraNucleo.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -48,6 +50,8 @@ function datosDesdeBody(body, { parcial } = { parcial: false }) {
     activo: () => aBool(body.activo),
     // En modo prueba las facturas de este tipo se numeran y guardan pero no se envian a Factus/DIAN.
     modoPrueba: () => aBool(body.modoPrueba),
+    // Bodegas que se eligen en el documento (ej. solicitud de compra): [{ codigo, nombre }].
+    bodegas: () => normalizarBodegas(body.bodegas ?? null) ?? Prisma.DbNull,
   };
   const data = {};
   for (const [k, fn] of Object.entries(campos)) {
