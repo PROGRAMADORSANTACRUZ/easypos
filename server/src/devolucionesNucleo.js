@@ -59,6 +59,7 @@ export function registrosFacturaDevolucion(factura, devolucion, { usuarioNombre,
   const detalle = (devolucion.detalle || []).map((linea) => {
     const original = originales.get(linea.facturaDetalleId) || {};
     const iva = original.cantidad ? redondear((Number(original.iva) || 0) * linea.cantidad / original.cantidad) : 0;
+    const costo = original.cantidad ? redondear((Number(original.costo) || 0) * linea.cantidad / original.cantidad) : 0;
     return {
       productoId: linea.productoId || null,
       productoCodigo: linea.productoCodigo || null,
@@ -68,6 +69,7 @@ export function registrosFacturaDevolucion(factura, devolucion, { usuarioNombre,
       precioUnitario: linea.precioUnitario,
       iva,
       total: linea.total,
+      costo,
       bodegaId: original.bodegaId || null,
       usuario: usuarioNombre,
     };

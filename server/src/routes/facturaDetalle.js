@@ -23,13 +23,14 @@ async function snapshotProducto(productoId) {
   if (!productoId) return { productoCodigo: null, productoNombre: null, unidad: null };
   const producto = await prisma.producto.findUnique({
     where: { id: String(productoId) },
-    select: { codigo: true, nombre: true, unidad: { select: { abreviatura: true } } },
+    select: { codigo: true, nombre: true, costo: true, unidad: { select: { abreviatura: true } } },
   });
   if (!producto) return { productoCodigo: null, productoNombre: null, unidad: null };
   return {
     productoCodigo: producto.codigo,
     productoNombre: producto.nombre,
     unidad: producto.unidad?.abreviatura || 'U',
+    costoUnitario: Number(producto.costo) || 0,
   };
 }
 
@@ -122,9 +123,10 @@ router.get('/:id', wrap(async (req, res) => {
 
 // Crear una linea de factura
 router.post('/', wrap(async (req, res) => {
-  const { facturaId, facturaVentaId, electronica, productoId, bodegaId, cantidad, precioUnitario, iva, total } = req.body;
+  const { facturaId, facturaVentaId, electronica, productoId, bodegaId, cantidad, precioUnitario, iva, total, costo } = req.body;
   const id = facturaVentaId || facturaId;
-  const snapshot = await snapshotProducto(productoId);
+  const { costoUnitario = 0, ...snapshot } = await snapshotProducto(productoId);
+  const costoFinal = costo !== undefined ? Number(costo) || 0 : Math.round(costoUnitario * (Number(cantidad) || 0) * 100) / 100;
   const asociacion = id ? await asociacionFactura(id, electronica === false) : {
     facturaId: null, facturaVentaId: null, companiaCodigo: null, centroOperacionCodigo: null,
   };
@@ -144,6 +146,7 @@ router.post('/', wrap(async (req, res) => {
         precioUnitario: Number(precioUnitario) || 0,
         iva: Number(iva) || 0,
         total: Number(total) || 0,
+        costo: costoFinal,
       },
       include: conRelaciones,
     });
@@ -164,6 +167,7 @@ router.post('/', wrap(async (req, res) => {
       precioUnitario: Number(precioUnitario) || 0,
       iva: Number(iva) || 0,
       total: Number(total) || 0,
+      costo: costoFinal,
     },
     include: conRelaciones,
   });
@@ -172,8 +176,11 @@ router.post('/', wrap(async (req, res) => {
 }));
 
 router.put('/:id', wrap(async (req, res) => {
-  const { facturaId, facturaVentaId, electronica, productoId, bodegaId, cantidad, precioUnitario, iva, total } = req.body;
-  const snapshot = productoId !== undefined ? await snapshotProducto(productoId) : {};
+  const { facturaId, facturaVentaId, electronica, productoId, bodegaId, cantidad, precioUnitario, iva, total, costo } = req.body;
+  const { costoUnitario, ...snapshot } = productoId !== undefined ? await snapshotProducto(productoId) : {};
+  // El costo se toma si viene; si cambia el producto y la cantidad, se recalcula con el costo del producto.
+  const costoNuevo = costo !== undefined ? Number(costo) || 0
+    : costoUnitario !== undefined && cantidad !== undefined ? Math.round(costoUnitario * (Number(cantidad) || 0) * 100) / 100 : undefined;
   try {
     const existenteVenta = await prisma.facturaVentaDetalle.findUnique({ where: { id: String(req.params.id) } });
     const idFactura = facturaVentaId || facturaId;
@@ -192,6 +199,7 @@ router.put('/:id', wrap(async (req, res) => {
           ...(precioUnitario !== undefined && { precioUnitario: Number(precioUnitario) || 0 }),
           ...(iva !== undefined && { iva: Number(iva) || 0 }),
           ...(total !== undefined && { total: Number(total) || 0 }),
+          ...(costoNuevo !== undefined && { costo: costoNuevo }),
         },
         include: conRelaciones,
       });
@@ -209,6 +217,7 @@ router.put('/:id', wrap(async (req, res) => {
         ...(precioUnitario !== undefined && { precioUnitario: Number(precioUnitario) || 0 }),
         ...(iva !== undefined && { iva: Number(iva) || 0 }),
         ...(total !== undefined && { total: Number(total) || 0 }),
+        ...(costoNuevo !== undefined && { costo: costoNuevo }),
       },
       include: conRelaciones,
     });

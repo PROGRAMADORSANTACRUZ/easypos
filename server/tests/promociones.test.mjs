@@ -88,6 +88,17 @@ test('el valor de un producto pesado se redondea hacia arriba al multiplo de $50
   assert.equal(linea.total, 4350);
 });
 
+test('cada linea lleva el costo del producto (receta o asignado) por la cantidad, tambien al dividir la cuenta', () => {
+  const plato = { ...CARNE, nombre: 'SANCOCHO', costo: 8500.5, unidad: { factorConversion: 1 } };
+  const linea = calcularLineaPedido({ id: 1, productoId: plato.id, precioUnit: 26000, cantidad: 3, producto: plato }, true, [], MARTES_1530);
+  assert.equal(linea.costo, 25501.5);
+  const pedido = { items: [{ id: 9, productoId: plato.id, precioUnit: 26000, cantidad: 3, producto: plato }] };
+  const partes = crearPartesPedido(pedido, { modo: 'IGUALES', cantidadPartes: 2, electronica: false, propina: 0, promociones: [] });
+  assert.deepEqual(partes.map((parte) => parte.lineas[0].costo), [17001, 8500.5]);
+  const sinCosto = calcularLineaPedido({ id: 2, productoId: 'x', precioUnit: 1000, cantidad: 2, producto: { id: 'x', nombre: 'X' } }, true, [], MARTES_1530);
+  assert.equal(sinCosto.costo, 0);
+});
+
 test('al dividir la cuenta el descuento se reparte entre las partes', () => {
   const promos = [{ nombre: '10% carnes', activo: true, tipo: 'PORCENTAJE', valor: 10, categoriaIds: [CARNE.categoriaId] }];
   const pedido = { items: [{ id: 7, productoId: CARNE.id, precioUnit: 40000, cantidad: 2, producto: { ...CARNE, nombre: 'BOLLO', unidad: { factorConversion: 1 } } }] };

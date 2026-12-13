@@ -136,6 +136,9 @@ function repartirCantidad(total, partes, factorConversion = 1) {
   });
 }
 
+// Costo de la linea: costo unitario del producto (calculado de su receta/kit o asignado a mano) x cantidad.
+export const costoLinea = (producto, cantidad) => redondear((Number(producto?.costo) || 0) * (Number(cantidad) || 0));
+
 export function calcularLineaPedido(item, electronica, promociones = [], fecha = new Date()) {
   const { total: totalLinea, descuento, promocion } = lineaConPromocion(item.producto, item.precioUnit, item.cantidad, promociones, fecha);
   const impuesto = impuestoSobrePrecio(totalLinea, item.producto.iva || 0, true);
@@ -149,6 +152,7 @@ export function calcularLineaPedido(item, electronica, promociones = [], fecha =
     subtotal,
     impuesto,
     total: totalLinea,
+    costo: costoLinea(item.producto, item.cantidad),
     descuento,
     promocion,
   };
@@ -200,6 +204,7 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
           subtotal: subtotalParte,
           impuesto: impuestoParte,
           total: totalParte,
+          costo: costoLinea(linea.item.producto, cantidadesPartes[indice]),
           descuento: desdeCentavos(descv[indice]),
           promocion: linea.promocion,
         });
@@ -246,6 +251,7 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
           subtotal: subtotalParte,
           impuesto: impuestoParte,
           total: totalParte,
+          costo: costoLinea(linea.item.producto, cantidad),
           descuento: desdeCentavos(descv[indice]),
           promocion: linea.promocion,
         });
@@ -579,6 +585,7 @@ router.post('/dividir', wrap(async (req, res) => {
                 precioUnitario: linea.precioUnitario,
                 iva: linea.impuesto,
                 total: linea.total,
+                costo: linea.costo || 0,
                 descuento: linea.descuento || 0,
                 promocion: linea.promocion || null,
               })),
@@ -703,7 +710,7 @@ router.post('/', wrap(async (req, res) => {
         aperturaId: apertura.id,
         detalle: {
           create: [
-            ...lineasPedido.map(({ item: it, impuesto: lineaIva, total: lineaTotal, descuento, promocion }) => ({
+            ...lineasPedido.map(({ item: it, impuesto: lineaIva, total: lineaTotal, costo, descuento, promocion }) => ({
               productoId: it.productoId,
               productoCodigo: it.producto.codigo || null,
               productoNombre: it.producto.nombre,
@@ -714,6 +721,7 @@ router.post('/', wrap(async (req, res) => {
               precioUnitario: Number(it.precioUnit) || 0,
               iva: lineaIva,
               total: lineaTotal,
+              costo,
               descuento,
               promocion,
             })),
@@ -860,6 +868,7 @@ router.post('/directa', wrap(async (req, res) => {
               precioUnitario: Number(producto.precio) || 0,
               iva: lineaIva,
               total: lineaTotal,
+              costo: costoLinea(producto, cant),
               descuento,
               promocion,
             })),

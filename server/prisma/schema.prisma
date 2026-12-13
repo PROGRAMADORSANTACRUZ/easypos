@@ -969,6 +969,7 @@ model FacturaVentaDetalle {
   precioUnitario Float          @default(0) @map("PrecioUnitario")
   iva            Float          @default(0) @map("IVA")
   total          Float          @default(0) @map("Total")
+  costo          Float          @default(0) @map("Costo") // costo del producto (receta/kit o asignado) x cantidad
   descuento      Float          @default(0) @map("Descuento") // promocion aplicada (total ya viene neto)
   promocion      String?        @db.VarChar(200) @map("Promocion")
   fecha          DateTime?      @map("fecha")
@@ -1193,6 +1194,7 @@ model FacturaDetalle {
   precioUnitario Float     @default(0) @map("PrecioUnitario")
   iva            Float     @default(0) @map("IVA")
   total          Float     @default(0) @map("Total")
+  costo          Float     @default(0) @map("Costo") // costo del producto (receta/kit o asignado) x cantidad
   descuento      Float     @default(0) @map("Descuento") // promocion aplicada (total ya viene neto)
   promocion      String?   @db.VarChar(200) @map("Promocion")
   fecha          DateTime? @map("fecha")
