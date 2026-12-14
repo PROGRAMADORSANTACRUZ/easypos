@@ -493,6 +493,12 @@ export function armarResumenCierre({ apertura, cuadre, documentos = [], detalles
     diferencia: apertura.diferencia ?? null,
     baseContada: base?.contado ?? null,
     observacion: apertura.observacionCierre || null,
+    cruces: Array.isArray(apertura.cuadreMedios?.cruces) ? apertura.cuadreMedios.cruces : [],
+    // Efecto de los cruces sobre el efectivo (para que la tirilla sume hasta el esperado guardado al cerrar).
+    ajusteCruceEfectivo: redondear((apertura.cuadreMedios?.cruces || []).reduce((suma, c) => {
+      const esEfectivo = (id) => (apertura.cuadreMedios?.medios || []).some((m) => m.id === id && m.esEfectivo);
+      return suma + (esEfectivo(c.hacia) ? c.monto : 0) - (esEfectivo(c.desde) ? c.monto : 0);
+    }, 0)),
   };
 }
 
@@ -572,6 +578,47 @@ router.post('/:id/movimientos', wrap(async (req, res) => {
 }));
 
 // Cerrar caja (marca fechaCierre y estado CERRADA)
+// Cruce entre medios al cerrar: "$monto registrados en `desde` entraron en realidad por `hacia`" (ej. una factura
+// marcada en efectivo que se pago con datafono). Ajusta lo esperado de cada medio y, si toca efectivo, el esperado
+// en caja. Devuelve los medios ajustados, el ajuste al efectivo y los cruces normalizados.
+export function aplicarCruces(medios, cruces = []) {
+  if (!Array.isArray(cruces)) throw Object.assign(new Error('Cruces inválidos'), { status: 400 });
+  if (cruces.length > 5) throw Object.assign(new Error('Máximo 5 cruces por cierre'), { status: 400 });
+  const ajustados = medios.map((medio) => ({ ...medio }));
+  let ajusteEfectivo = 0;
+  const normalizados = cruces.map((cruce) => {
+    const desde = ajustados.find((medio) => medio.id === cruce?.desde);
+    const hacia = ajustados.find((medio) => medio.id === cruce?.hacia);
+    const monto = Math.round(Number(cruce?.monto) * 100) / 100;
+    const motivo = String(cruce?.motivo || '').trim().slice(0, 250);
+    if (!desde || !hacia || desde.id === hacia.id) throw Object.assign(new Error('Elige dos medios de pago distintos para el cruce'), { status: 400 });
+    if (!(monto > 0)) throw Object.assign(new Error('El valor del cruce debe ser mayor que cero'), { status: 400 });
+    if (desde.esperado == null || hacia.esperado == null) throw Object.assign(new Error('No se puede cruzar un medio sin esperado disponible'), { status: 400 });
+    if (motivo.length < 5) throw Object.assign(new Error('Escribe el motivo del cruce'), { status: 400 });
+    desde.esperado = redondear(desde.esperado - monto);
+    hacia.esperado = redondear(hacia.esperado + monto);
+    ajusteEfectivo += (hacia.esEfectivo ? monto : 0) - (desde.esEfectivo ? monto : 0);
+    return { desde: desde.id, desdeNombre: desde.nombre, hacia: hacia.id, haciaNombre: hacia.nombre, monto, motivo };
+  });
+  return { medios: ajustados, ajusteEfectivo: redondear(ajusteEfectivo), cruces: normalizados };
+}
+
+// Supervisor: ADMIN o quien administra usuarios/roles, activo y con la clave correcta (null si no).
+async function supervisorValido(usuario, password) {
+  const nombre = String(usuario || '').trim();
+  if (!nombre || typeof password !== 'string' || !password) return null;
+  const supervisor = await prisma.usuario.findFirst({
+    where: { usuario: { equals: nombre, mode: 'insensitive' } },
+    select: {
+      id: true, usuario: true, activo: true, passwordHash: true,
+      roles: { select: { rol: { select: { nombre: true, permisos: { select: { permiso: { select: { codigo: true } } } } } } } },
+    },
+  });
+  const permisos = supervisor?.roles.flatMap(({ rol }) => rol.permisos.map(({ permiso }) => permiso.codigo)) || [];
+  const esSupervisor = supervisor?.roles.some(({ rol }) => rol.nombre === 'ADMIN') || permisos.includes('usuarios.editar') || permisos.includes('roles.editar');
+  return supervisor?.activo && esSupervisor && contrasenaCoincide(password, supervisor.passwordHash) ? supervisor : null;
+}
+
 router.post('/:id/cerrar', wrap(async (req, res) => {
   try {
     const actual = await prisma.aperturaCaja.findUnique({ where: { id: String(req.params.id) } });
@@ -579,6 +626,20 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
     if (actual.estado === 'CERRADA') return res.status(400).json({ error: 'La caja ya está cerrada' });
 
     const cuadre = await calcularCuadre(actual);
+    let crucesAplicados = [];
+    let autorizaCruces = null;
+    if (Array.isArray(req.body?.cruces) && req.body.cruces.length) {
+      autorizaCruces = await supervisorValido(req.body.supervisor?.usuario, req.body.supervisor?.password);
+      if (!autorizaCruces) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return res.status(401).json({ error: 'Credenciales de supervisor incorrectas para el cruce entre medios' });
+      }
+      const { medios, ajusteEfectivo, cruces } = aplicarCruces(cuadre.medios, req.body.cruces);
+      cuadre.medios = medios;
+      cuadre.totalEfectivo = redondear(cuadre.totalEfectivo + ajusteEfectivo);
+      cuadre.valorEsperado = redondear(cuadre.valorEsperado + ajusteEfectivo);
+      crucesAplicados = cruces.map((cruce) => ({ ...cruce, autorizadoPor: autorizaCruces.usuario }));
+    }
     let cuadreMedios;
     const contadoRaw = req.body?.valorContado;
     let valorContado = contadoRaw === undefined || contadoRaw === null || contadoRaw === '' ? null : Number(contadoRaw);
@@ -603,7 +664,12 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
         const contado = conteos.find((item) => item.id === medio.id).contado;
         return { ...medio, contado, diferencia: contado === null || medio.esperado === null ? null : Math.round((contado - medio.esperado) * 100) / 100 };
       });
-      cuadreMedios = { base: { esperado: baseEsperada, contado: base, diferencia: base === null ? null : Math.round((base - baseEsperada) * 100) / 100 }, medios, sinAsignar: cuadre.sinAsignar };
+      cuadreMedios = {
+        base: { esperado: baseEsperada, contado: base, diferencia: base === null ? null : Math.round((base - baseEsperada) * 100) / 100 },
+        medios,
+        sinAsignar: cuadre.sinAsignar,
+        ...(crucesAplicados.length && { cruces: crucesAplicados }),
+      };
       const efectivos = medios.filter((medio) => medio.esEfectivo);
       const efectivoSinAsignar = cuadre.sinAsignar.some((pago) => pago.esEfectivo);
       valorContado = base === null || efectivos.some((medio) => medio.contado === null) || efectivoSinAsignar
@@ -638,6 +704,12 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
       }
     }
     await auditar({ req, accion: 'CERRAR', entidad: 'apertura_caja', entidadId: ap.id, detalle: `Cierre ${ap.caja?.nombre || 'caja'} • esperado ${cuadre.valorEsperado}${valorContado != null ? ` • contado ${valorContado} • dif ${diferencia}` : ''}` });
+    for (const cruce of crucesAplicados) {
+      await auditar({
+        req, usuarioId: autorizaCruces.id, accion: 'EDITAR', entidad: 'cruce_medios_cierre', entidadId: ap.id,
+        detalle: `${cruce.monto} de ${cruce.desde} a ${cruce.hacia} · autorizó ${cruce.autorizadoPor} · ${cruce.motivo}`.slice(0, 500),
+      });
+    }
     res.json(ap);
   } catch (e) {
     if (e.code === 'P2025') return res.status(404).json({ error: 'Apertura no encontrada' });

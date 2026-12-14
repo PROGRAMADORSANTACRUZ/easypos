@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { armarResumenCierre, facturasDelMedio } from '../src/routes/aperturas.js';
+import { aplicarCruces, armarResumenCierre, facturasDelMedio } from '../src/routes/aperturas.js';
 import { htmlTirillaCierre } from '../../client/src/tirillaCierreHtml.js';
 
 const apertura = {
@@ -58,4 +58,20 @@ test('lista las facturas pagadas con un medio, con lo pagado en ese medio y su p
   assert.deepEqual(facturasDelMedio(docs, 'QR', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto, f.total]), [['FE3', 55000, 5000, true, 110000]]);
   // El efectivo historico (EFECTIVO) cuenta en el unico medio de efectivo; ordenadas por hora.
   assert.deepEqual(facturasDelMedio(docs, 'EFE', formas).map((f) => [f.numero, f.monto]), [['FE3', 55000], ['FE4', 20000]]);
+});
+
+test('el cruce entre medios pasa lo registrado en efectivo al datafono y ajusta el efectivo esperado', () => {
+  const medios = [
+    { id: 'EFE', nombre: 'REC EFECTIVO', esEfectivo: true, esperado: 355200 },
+    { id: 'DTF', nombre: 'DATAFONOS', esEfectivo: false, esperado: 3448100 },
+    { id: 'QR', nombre: 'QR', esEfectivo: false, esperado: null },
+  ];
+  const r = aplicarCruces(medios, [{ desde: 'EFE', hacia: 'DTF', monto: 48090, motivo: 'venta en efectivo pagada con datafono' }]);
+  assert.deepEqual(r.medios.map((m) => [m.id, m.esperado]), [['EFE', 307110], ['DTF', 3496190], ['QR', null]]);
+  assert.equal(r.ajusteEfectivo, -48090);
+  assert.equal(r.cruces[0].desdeNombre, 'REC EFECTIVO');
+  assert.equal(medios[0].esperado, 355200); // no modifica el original
+  assert.throws(() => aplicarCruces(medios, [{ desde: 'EFE', hacia: 'EFE', monto: 1, motivo: 'xxxxx' }]), /distintos/);
+  assert.throws(() => aplicarCruces(medios, [{ desde: 'EFE', hacia: 'QR', monto: 1, motivo: 'xxxxx' }]), /sin esperado/);
+  assert.throws(() => aplicarCruces(medios, [{ desde: 'EFE', hacia: 'DTF', monto: 1, motivo: '' }]), /motivo/);
 });

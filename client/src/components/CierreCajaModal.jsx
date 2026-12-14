@@ -43,9 +43,47 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
   const valorValido = (valor) => valor === '' || (Number.isFinite(Number(valor)) && Number(valor) >= 0
     && Math.abs(Number(valor) * 100 - Math.round(Number(valor) * 100)) < 0.000001);
 
+  // Cruce entre medios (ej. $X registrados en efectivo que entraron por datafono). Se aplica al cerrar, con supervisor.
+  const [cruces, setCruces] = useState([]);
+  const [cruceForm, setCruceForm] = useState({ desde: '', hacia: '', monto: '', motivo: '' });
+  const [supervisor, setSupervisor] = useState({ usuario: '', password: '' });
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const mediosVista = (cuadre?.medios || []).map((medio) => {
+    const ajuste = cruces.reduce((s, c) => s + (c.hacia === medio.id ? c.monto : 0) - (c.desde === medio.id ? c.monto : 0), 0);
+    return medio.esperado == null ? medio : { ...medio, esperado: r2(medio.esperado + ajuste), cruce: r2(ajuste) };
+  });
+  const ajusteEfectivo = r2(cruces.reduce((s, c) => {
+    const desde = cuadre?.medios.find((m) => m.id === c.desde);
+    const hacia = cuadre?.medios.find((m) => m.id === c.hacia);
+    return s + (hacia?.esEfectivo ? c.monto : 0) - (desde?.esEfectivo ? c.monto : 0);
+  }, 0));
+  const nombreMedio = (id) => cuadre?.medios.find((m) => m.id === id)?.nombre || id;
+  // Sugerencia: el medio con faltante es el "desde" y el de sobrante el "hacia"; el valor, la menor de las dos diferencias.
+  const sugerirCruce = (desde, hacia) => {
+    const dif = (id) => {
+      const medio = mediosVista.find((m) => m.id === id);
+      return medio && contados[id] !== undefined && contados[id] !== '' && medio.esperado != null ? r2(Number(contados[id]) - medio.esperado) : null;
+    };
+    const falta = dif(desde);
+    const sobra = dif(hacia);
+    return falta != null && sobra != null && falta < 0 && sobra > 0 ? String(Math.min(-falta, sobra)) : '';
+  };
+  const agregarCruce = () => {
+    const monto = r2(Number(cruceForm.monto));
+    if (!cruceForm.desde || !cruceForm.hacia || cruceForm.desde === cruceForm.hacia) return notify('Elige dos medios distintos', 'err');
+    if (!(monto > 0)) return notify('Digita el valor del cruce', 'err');
+    if (cruceForm.motivo.trim().length < 5) return notify('Escribe el motivo del cruce', 'err');
+    setCruces((cs) => [...cs, { desde: cruceForm.desde, hacia: cruceForm.hacia, monto, motivo: cruceForm.motivo.trim() }]);
+    setCruceForm({ desde: '', hacia: '', monto: '', motivo: '' });
+  };
+
   const confirmar = async () => {
     if (![baseContada, ...cuadre.medios.map((medio) => contados[medio.id] ?? '')].every(valorValido)) {
       notify('Los valores contados deben ser no negativos y tener máximo dos decimales', 'err');
+      return;
+    }
+    if (cruces.length && (!supervisor.usuario.trim() || !supervisor.password)) {
+      notify('El cruce entre medios necesita usuario y contraseña de supervisor', 'err');
       return;
     }
     // La ventana de impresion se abre antes de cualquier await (si no, el navegador la bloquea).
@@ -60,6 +98,7 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
           })),
         },
         observacion: obs.trim() || null,
+        ...(cruces.length && { cruces, supervisor }),
       });
       notify('Caja cerrada');
       imprimirCierreCaja(apertura.id, ventana)
@@ -151,8 +190,9 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
 
             <hr style={{ borderTop: '1px dashed var(--border)', margin: '10px 0' }} />
             <div className="row between" style={{ fontSize: 16 }}>
-              <span>Esperado en efectivo</span><b>{money(cuadre.valorEsperado)}</b>
+              <span>Esperado en efectivo</span><b>{money(r2(cuadre.valorEsperado + ajusteEfectivo))}</b>
             </div>
+            {ajusteEfectivo !== 0 && <p className="mini" style={{ marginTop: 2 }}>Incluye cruce entre medios: {ajusteEfectivo > 0 ? '+' : ''}{money(ajusteEfectivo)}.</p>}
             <p className="mini" style={{ marginTop: 4 }}>Base + efectivo recibido ({money(cuadre.totalEfectivo)}) + ingresos - egresos{cuadre.totalRecogidas > 0 ? ` - recogidas (${money(cuadre.totalRecogidas)})` : ''}.</p>
             {cuadre.totalPropinas > 0 && (
               <div style={{ margin: '10px 0', padding: '8px 10px', background: 'var(--panel-2)', borderRadius: 8 }}>
@@ -209,18 +249,53 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
               />
               {baseContada !== '' && <Diferencia valor={diferencia(baseContada, cuadre.valorInicial + cuadre.totalIngresos)} />}
             </div>
-            {cuadre.medios.map((medio) => {
+            {mediosVista.map((medio) => {
               const contado = contados[medio.id] ?? '';
               return (
                 <div key={medio.id} className="field" style={{ marginTop: 8 }}>
                   <label htmlFor={`cierre-medio-${medio.id}`}>{medio.nombre} ({medio.id}) contado{!medio.activo && ' · inactivo'}</label>
-                  <span className="mini">Esperado por ventas: {medio.esperado == null ? 'No disponible: hay pagos sin asignar' : money(medio.esperado)}{medio.propinas > 0 ? ` · incluye propinas ${money(medio.propinas)}` : ''}</span>
+                  <span className="mini">Esperado por ventas: {medio.esperado == null ? 'No disponible: hay pagos sin asignar' : money(medio.esperado)}{medio.propinas > 0 ? ` · incluye propinas ${money(medio.propinas)}` : ''}{medio.cruce ? ` · cruce ${medio.cruce > 0 ? '+' : ''}${money(medio.cruce)}` : ''}</span>
                   <input id={`cierre-medio-${medio.id}`} type="number" min="0" step="0.01" className="sin-flechas" inputMode="decimal" onWheel={(e) => e.currentTarget.blur()} value={contado}
                     onChange={(e) => setContados((actuales) => ({ ...actuales, [medio.id]: e.target.value }))} />
                   {contado !== '' && medio.esperado != null && <Diferencia valor={diferencia(contado, medio.esperado)} />}
                 </div>
               );
             })}
+            </div>
+            <div style={{ marginTop: 12, padding: '8px 10px', background: 'var(--panel-2)', borderRadius: 8 }}>
+              <div className="mini" style={{ fontWeight: 700, marginBottom: 4 }}>Cruce entre medios (opcional)</div>
+              <div className="mini" style={{ marginBottom: 6 }}>Cuando un medio sobra y otro falta por el mismo motivo (ej. una venta marcada en efectivo que se pagó con datáfono). Requiere supervisor.</div>
+              {cruces.map((c, i) => (
+                <div key={i} className="row between" style={{ fontSize: 13, gap: 8 }}>
+                  <span>{money(c.monto)} de <b>{nombreMedio(c.desde)}</b> a <b>{nombreMedio(c.hacia)}</b> · <span className="mini">{c.motivo}</span></span>
+                  <button type="button" className="btn btn-sm" title="Quitar cruce" onClick={() => setCruces((cs) => cs.filter((_, j) => j !== i))}><Icon name="delete" size={14} /></button>
+                </div>
+              ))}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginTop: 6 }}>
+                <select value={cruceForm.desde} aria-label="Medio registrado (con faltante)"
+                  onChange={(e) => setCruceForm((f) => ({ ...f, desde: e.target.value, monto: f.monto || sugerirCruce(e.target.value, f.hacia) }))}>
+                  <option value="">Registrado en (falta)…</option>
+                  {cuadre.medios.filter((m) => m.esperado != null).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+                <select value={cruceForm.hacia} aria-label="Medio donde entró el dinero (con sobrante)"
+                  onChange={(e) => setCruceForm((f) => ({ ...f, hacia: e.target.value, monto: f.monto || sugerirCruce(f.desde, e.target.value) }))}>
+                  <option value="">Entró por (sobra)…</option>
+                  {cuadre.medios.filter((m) => m.esperado != null).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+                </select>
+                <input type="number" min="0" step="0.01" className="sin-flechas" placeholder="Valor" value={cruceForm.monto}
+                  onChange={(e) => setCruceForm((f) => ({ ...f, monto: e.target.value }))} aria-label="Valor del cruce" />
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 6 }}>
+                <input style={{ flex: 1 }} maxLength={250} placeholder="Motivo (ej. venta en efectivo pagada con datáfono)" value={cruceForm.motivo}
+                  onChange={(e) => setCruceForm((f) => ({ ...f, motivo: e.target.value }))} aria-label="Motivo del cruce" />
+                <button type="button" className="btn btn-sm" onClick={agregarCruce}><Icon name="add" size={14} /> Cruzar</button>
+              </div>
+              {cruces.length > 0 && (
+                <div className="grid grid-2" style={{ marginTop: 8 }}>
+                  <input autoComplete="off" placeholder="Usuario supervisor" value={supervisor.usuario} onChange={(e) => setSupervisor((s) => ({ ...s, usuario: e.target.value }))} aria-label="Usuario supervisor" />
+                  <input type="password" autoComplete="new-password" placeholder="Contraseña" value={supervisor.password} onChange={(e) => setSupervisor((s) => ({ ...s, password: e.target.value }))} aria-label="Contraseña supervisor" />
+                </div>
+              )}
             </div>
             <div className="field" style={{ marginTop: 10 }}>
               <label htmlFor="cierre-observacion">Observación (opcional)</label>

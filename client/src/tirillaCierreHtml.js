@@ -76,9 +76,13 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
       ? r.masVendidos.map((p, i) => linea(`${i + 1}. ${esc(p.nombre)} (${cantidad(p.cantidad)} ${esc(p.unidad)})`, money(p.valor), 'mini')).join('')
       : '<div class="vacio">Sin ventas.</div>'}
 
+    ${(r.cruces || []).length ? `${seccion('Cruces entre medios')}
+      ${r.cruces.map((c) => `${linea(`${esc(c.desdeNombre || c.desde)} → ${esc(c.haciaNombre || c.hacia)}`, money(c.monto))}<div class="vacio">${esc(c.motivo)} · autorizó ${esc(c.autorizadoPor || '')}</div>`).join('')}` : ''}
+
     ${seccion('Efectivo')}
     ${linea('Base inicial', money(r.valorInicial))}
     ${linea('Ventas en efectivo', money(r.efectivoVentas))}
+    ${r.ajusteCruceEfectivo ? linea('Cruce entre medios', `${r.ajusteCruceEfectivo > 0 ? '+' : '-'}${money(Math.abs(r.ajusteCruceEfectivo))}`) : ''}
     ${r.movimientos.ingresos > 0 ? linea('Ingresos', `+${money(r.movimientos.ingresos)}`) : ''}
     ${(r.salidasEfectivo || []).map((m) => linea(`${m.tipo === 'RECOGIDA' ? 'Recogida' : 'Egreso'} ${hora(m.fecha)}${m.motivo ? ` · ${esc(m.motivo)}` : ''}`, `-${money(m.monto)}`, 'mini')).join('')}
     ${r.movimientos.egresos > 0 ? linea('Egresos', `-${money(r.movimientos.egresos)}`) : ''}
