@@ -17,6 +17,9 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
   const nombre = empresa?.nombreComercial || empresa?.razonSocial || MARCA.nombre || '';
   const consecutivo = r.numeroCierre != null ? String(r.numeroCierre).padStart(6, '0') : 'SIN CERRAR';
   const seccion = (titulo) => `<hr class="hr" /><div class="tit">${titulo}</div>`;
+  // Desglose de egresos / recogidas debajo de su total: sangrado y sin signo, para que no parezca que se resta dos veces.
+  const detalleSalidas = (tipo) => (r.salidasEfectivo || []).filter((m) => m.tipo === tipo)
+    .map((m) => `<div class="tot det"><span>${hora(m.fecha)}${m.motivo ? ` · ${esc(m.motivo)}` : ''}</span><span>(${money(m.monto)})</span></div>`).join('');
   const diferencia = r.diferencia == null ? 'Sin conteo'
     : `${r.diferencia === 0 ? 'Cuadra' : r.diferencia > 0 ? 'Sobrante' : 'Faltante'} ${money(r.diferencia)}`;
 
@@ -35,6 +38,7 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     .tot span:last-child { white-space: nowrap; }
     .tot.grand { font-size: 15px; font-weight: 900; border-top: 1px dashed #000; margin-top: 3px; padding-top: 4px; }
     .tot.mini { font-size: 10px; }
+    .tot.det { font-size: 10px; padding-left: 10px; font-weight: 400; }
     .vacio { font-size: 10px; }
     .firma { margin-top: 26px; border-top: 1px solid #000; text-align: center; font-size: 10px; padding-top: 2px; }
     .pie { text-align: center; font-size: 9px; margin-top: 8px; }
@@ -84,9 +88,10 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     ${linea('Ventas en efectivo', money(r.efectivoVentas))}
     ${r.ajusteCruceEfectivo ? linea('Cruce entre medios', `${r.ajusteCruceEfectivo > 0 ? '+' : '-'}${money(Math.abs(r.ajusteCruceEfectivo))}`) : ''}
     ${r.movimientos.ingresos > 0 ? linea('Ingresos', `+${money(r.movimientos.ingresos)}`) : ''}
-    ${(r.salidasEfectivo || []).map((m) => linea(`${m.tipo === 'RECOGIDA' ? 'Recogida' : 'Egreso'} ${hora(m.fecha)}${m.motivo ? ` · ${esc(m.motivo)}` : ''}`, `-${money(m.monto)}`, 'mini')).join('')}
     ${r.movimientos.egresos > 0 ? linea('Egresos', `-${money(r.movimientos.egresos)}`) : ''}
+    ${detalleSalidas('EGRESO')}
     ${r.movimientos.recogidas > 0 ? linea('Recogidas parciales', `-${money(r.movimientos.recogidas)}`) : ''}
+    ${detalleSalidas('RECOGIDA')}
     ${linea('Esperado en caja', money(r.valorEsperado), 'grand')}
     ${linea('Contado', r.valorContado == null ? 'Sin conteo' : money(r.valorContado))}
     ${linea('Diferencia', diferencia)}
