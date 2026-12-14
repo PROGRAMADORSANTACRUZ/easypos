@@ -159,7 +159,7 @@ test('cuadra medios activos y guarda conteos opcionales con base y movimientos s
   const previo = await solicitar('GET', '/turno-1/cuadre', undefined, 'caja.ver');
   assert.equal(previo.status, 200);
   assert.equal(previo.body.valorEsperado, 170);
-  assert.deepEqual(Object.fromEntries(previo.body.medios.map((medio) => [medio.id, medio.esperado])), { DAT: 0, EFE: 50, PSE: 15, QR: 20 });
+  assert.deepEqual(Object.fromEntries(previo.body.medios.map((medio) => [medio.id, medio.esperado])), { DAT: 0, EFE: 40, PSE: 15, QR: 20 });
 
   const conteoMedios = { base: 120, medios: [
     { id: 'DAT', contado: 0 }, { id: 'EFE', contado: 55 },
@@ -172,7 +172,8 @@ test('cuadra medios activos y guarda conteos opcionales con base y movimientos s
   assert.equal(cierre.status, 200);
   assert.equal(aperturas[0].valorContado, 175);
   assert.equal(aperturas[0].diferencia, 5);
-  assert.equal(aperturas[0].cuadreMedios.base.esperado, 120);
+  assert.equal(aperturas[0].cuadreMedios.base.esperado, 130);
+  assert.equal(aperturas[0].cuadreMedios.medios.find((medio) => medio.id === 'EFE').diferencia, 15);
   assert.equal(aperturas[0].cuadreMedios.medios.find((medio) => medio.id === 'QR').diferencia, -1);
   assert.equal(aperturas[0].cuadreMedios.medios.find((medio) => medio.id === 'PSE').diferencia, null);
 });
@@ -216,6 +217,10 @@ test('desglosa los pagos registrados de ambas clases de factura solo para la ape
     DAT: 40, DTF: 70, EFE: 20, QR: 45,
   });
   assert.deepEqual(previo.body.sinAsignar, []);
+  // La propina de cada factura queda repartida entre sus medios en proporcion a lo pagado con cada uno.
+  assert.deepEqual(Object.fromEntries(previo.body.medios.map((medio) => [medio.id, medio.propinas])), {
+    DAT: 3.64, DTF: 6.36, EFE: 1.82, QR: 3.18,
+  });
 });
 
 test('rechaza el cuadre si los pagos registrados no coinciden con la factura', async (t) => {

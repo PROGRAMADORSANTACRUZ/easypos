@@ -160,21 +160,34 @@ async function calcularCuadre(apertura) {
   const efectivoDisponible = totalEfectivo + totalIngresos - totalEgresos - totalRecogidas;
   const valorEsperado = (apertura.valorInicial || 0) + efectivoDisponible;
 
-  // Desglose por forma de pago para el cuadre.
+  // Desglose por forma de pago para el cuadre. La propina de cada factura se reparte entre sus pagos en proporcion
+  // a lo pagado con cada medio, para saber cuanto del datafono, QR o efectivo es propina.
   const acum = {};
+  const propinasPorMedio = {};
   for (const f of todas) {
-    for (const p of pagosParaCuadre(f)) {
+    const pagos = pagosParaCuadre(f);
+    for (const p of pagos) {
       acum[p.metodo] = (acum[p.metodo] || 0) + p.monto;
+    }
+    const propina = Math.round((Number(f.propina) || 0) * 100);
+    const pagado = pagos.reduce((suma, p) => suma + Math.max(0, Math.round(p.monto * 100)), 0);
+    if (propina > 0 && pagado > 0) {
+      let repartido = 0;
+      pagos.forEach((p, indice) => {
+        const parte = indice === pagos.length - 1 ? propina - repartido : Math.round(propina * Math.max(0, Math.round(p.monto * 100)) / pagado);
+        repartido += parte;
+        propinasPorMedio[p.metodo] = (propinasPorMedio[p.metodo] || 0) + parte / 100;
+      });
     }
   }
   const desglosePagos = Object.entries(acum)
-    .map(([metodo, monto]) => ({ metodo, monto: Math.round(monto * 100) / 100 }))
+    .map(([metodo, monto]) => ({ metodo, monto: Math.round(monto * 100) / 100, propina: redondear(propinasPorMedio[metodo] || 0) }))
     .sort((a, b) => b.monto - a.monto);
 
   const medios = formas.filter((forma) => forma.activo || acum[forma.id] != null)
     .map((forma) => ({
       id: forma.id, nombre: forma.formaPago, activo: forma.activo,
-      esEfectivo: esMedioEfectivo(forma.id, formas), esperado: 0,
+      esEfectivo: esMedioEfectivo(forma.id, formas), esperado: 0, propinas: 0,
     }));
   const sinAsignar = [];
   for (const pago of desglosePagos) {
@@ -183,8 +196,10 @@ async function calcularCuadre(apertura) {
       const efectivos = medios.filter((opcion) => opcion.esEfectivo);
       if (efectivos.length === 1) medio = efectivos[0];
     }
-    if (medio) medio.esperado = Math.round((medio.esperado + pago.monto) * 100) / 100;
-    else sinAsignar.push({ ...pago, esEfectivo: esMedioEfectivo(pago.metodo, formas) });
+    if (medio) {
+      medio.esperado = Math.round((medio.esperado + pago.monto) * 100) / 100;
+      medio.propinas = redondear(medio.propinas + pago.propina);
+    } else sinAsignar.push({ ...pago, esEfectivo: esMedioEfectivo(pago.metodo, formas) });
   }
   for (const pago of sinAsignar) {
     if (/^CR[EÉ]DITO$/.test(pago.metodo)) continue;
@@ -194,10 +209,12 @@ async function calcularCuadre(apertura) {
       medio.esperado = null;
     }
   }
-  // Las recogidas retiran efectivo de ventas; con varios medios de efectivo no se sabe de cuál.
-  if (totalRecogidas > 0) {
+  // Recogidas y egresos se pagan con el efectivo producido en ventas (no con la base); con varios medios de
+  // efectivo no se sabe de cual salieron.
+  const retirosEfectivo = totalRecogidas + totalEgresos;
+  if (retirosEfectivo > 0) {
     const efectivos = medios.filter((medio) => medio.esEfectivo);
-    if (efectivos.length === 1 && efectivos[0].esperado !== null) efectivos[0].esperado = redondear(efectivos[0].esperado - totalRecogidas);
+    if (efectivos.length === 1 && efectivos[0].esperado !== null) efectivos[0].esperado = redondear(efectivos[0].esperado - retirosEfectivo);
     else efectivos.forEach((medio) => { medio.esperado = null; });
   }
   medios.sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -397,7 +414,11 @@ export function armarResumenCierre({ apertura, cuadre, documentos = [], detalles
     },
     totalVentas: cuadre.totalVentas,
     totalPropinas: cuadre.totalPropinas,
-    formasPago: cuadre.desglosePagos.map((pago) => ({ metodo: pago.metodo, nombre: nombreMedio(pago.metodo), monto: pago.monto })),
+    formasPago: cuadre.desglosePagos.map((pago) => ({ metodo: pago.metodo, nombre: nombreMedio(pago.metodo), monto: pago.monto, propina: pago.propina || 0 })),
+    salidasEfectivo: (cuadre.movimientos || [])
+      .filter((m) => m.tipo === 'RECOGIDA' || m.tipo === 'EGRESO')
+      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
+      .map((m) => ({ tipo: m.tipo, fecha: m.fecha, monto: redondear(m.monto), motivo: m.motivo || '', usuario: m.usuario?.usuario || '' })),
     descuentos: {
       total: redondear([...promociones.values()].reduce((suma, valor) => suma + valor, 0)),
       porPromocion: [...promociones.entries()].map(([nombre, valor]) => ({ nombre, valor: redondear(valor) })).sort((a, b) => b.valor - a.valor),
@@ -522,7 +543,8 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
       if (!importeValido(base) || conteos.some((item) => !importeValido(item.contado))) {
         return res.status(400).json({ error: 'Los valores contados deben ser no negativos y tener máximo dos decimales' });
       }
-      const baseEsperada = Math.round((actual.valorInicial + cuadre.totalIngresos - cuadre.totalEgresos) * 100) / 100;
+      // La base solo suma ingresos: los egresos se descuentan del efectivo producido (ver calcularCuadre).
+      const baseEsperada = Math.round((actual.valorInicial + cuadre.totalIngresos) * 100) / 100;
       const medios = cuadre.medios.map((medio) => {
         const contado = conteos.find((item) => item.id === medio.id).contado;
         return { ...medio, contado, diferencia: contado === null || medio.esperado === null ? null : Math.round((contado - medio.esperado) * 100) / 100 };

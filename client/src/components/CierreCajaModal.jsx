@@ -22,6 +22,10 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
   }, [apertura.id]);
 
   const diferencia = (contado, esperado) => contado === '' ? null : Math.round((Number(contado) - esperado) * 100) / 100;
+  // Recogidas parciales y egresos del turno, de la mas antigua a la mas reciente.
+  const movimientosEfectivo = (cuadre?.movimientos || [])
+    .filter((m) => m.tipo === 'RECOGIDA' || m.tipo === 'EGRESO')
+    .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
   const valorValido = (valor) => valor === '' || (Number.isFinite(Number(valor)) && Number(valor) >= 0
     && Math.abs(Number(valor) * 100 - Math.round(Number(valor) * 100)) < 0.000001);
 
@@ -90,7 +94,10 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
                   return (
                     <div key={p.metodo} className="row between" style={{ fontSize: 14 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name={medio?.esEfectivo || /^efectivo/i.test(p.metodo) ? 'cash' : /^cr[eé]dito/i.test(p.metodo) ? 'receipt' : 'card'} size={15} />{medio ? `${medio.nombre} (${medio.id})` : p.metodo}</span>
-                      <b>{money(p.monto)}</b>
+                      <span style={{ textAlign: 'right' }}>
+                        <b>{money(p.monto)}</b>
+                        {p.propina > 0 && <span className="mini" style={{ display: 'block' }}>propina {money(p.propina)}</span>}
+                      </span>
                     </div>
                   );
                 })
@@ -102,7 +109,41 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
               <span>Esperado en efectivo</span><b>{money(cuadre.valorEsperado)}</b>
             </div>
             <p className="mini" style={{ marginTop: 4 }}>Base + efectivo recibido ({money(cuadre.totalEfectivo)}) + ingresos - egresos{cuadre.totalRecogidas > 0 ? ` - recogidas (${money(cuadre.totalRecogidas)})` : ''}.</p>
-            {cuadre.totalRecogidas > 0 && <p className="mini" style={{ marginTop: 8 }}>El esperado del efectivo ya descuenta las recogidas parciales ({money(cuadre.totalRecogidas)}).</p>}
+            {cuadre.totalPropinas > 0 && (
+              <div style={{ margin: '10px 0', padding: '8px 10px', background: 'var(--panel-2)', borderRadius: 8 }}>
+                <div className="mini" style={{ marginBottom: 4 }}>Propinas por medio de pago (incluidas en lo esperado de cada medio)</div>
+                {cuadre.desglosePagos.filter((p) => p.propina > 0).map((p) => {
+                  const medio = cuadre.medios.find((item) => item.id === p.metodo);
+                  return (
+                    <div key={p.metodo} className="row between" style={{ fontSize: 14 }}>
+                      <span>{medio ? medio.nombre : p.metodo}</span><b>{money(p.propina)}</b>
+                    </div>
+                  );
+                })}
+                <div className="row between" style={{ fontSize: 14, borderTop: '1px dashed var(--border)', marginTop: 4, paddingTop: 4 }}>
+                  <span>Total propinas</span><b>{money(cuadre.totalPropinas)}</b>
+                </div>
+              </div>
+            )}
+            {movimientosEfectivo.length > 0 && (
+              <div style={{ margin: '10px 0', padding: '8px 10px', background: 'var(--panel-2)', borderRadius: 8 }}>
+                <div className="mini" style={{ marginBottom: 4 }}>
+                  El esperado del efectivo ya descuenta estas salidas de caja:
+                </div>
+                {movimientosEfectivo.map((m) => (
+                  <div key={m.id} className="row between" style={{ fontSize: 13, gap: 8 }}>
+                    <span style={{ minWidth: 0 }}>
+                      <b>{m.tipo === 'RECOGIDA' ? 'Recogida' : 'Egreso'}</b> · {new Date(m.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                      {m.usuario?.usuario ? ` · ${m.usuario.usuario}` : ''}
+                      {m.motivo ? <span className="mini" style={{ display: 'block' }}>{m.motivo}{m.cuentaContable ? ` (${m.cuentaContable.codigo} ${m.cuentaContable.nombre})` : ''}</span> : null}
+                    </span>
+                    <b style={{ whiteSpace: 'nowrap' }}>-{money(m.monto)}</b>
+                  </div>
+                ))}
+                {cuadre.totalRecogidas > 0 && <div className="row between mini" style={{ borderTop: '1px dashed var(--border)', marginTop: 4, paddingTop: 4 }}><span>Total recogidas</span><b>-{money(cuadre.totalRecogidas)}</b></div>}
+                {cuadre.totalEgresos > 0 && <div className="row between mini"><span>Total egresos</span><b>-{money(cuadre.totalEgresos)}</b></div>}
+              </div>
+            )}
             {cuadre.sinAsignar.length > 0 && (
               <p className="mini">Pagos sin asignar a un medio: {cuadre.sinAsignar.map((p) => `${p.metodo}: ${money(p.monto)}`).join(' · ')}. No se incluyen en el esperado por medio.</p>
             )}
@@ -113,22 +154,22 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', columnGap: 16 }}>
             <div className="field" style={{ marginTop: 8 }}>
               <label htmlFor="cierre-base">Base y movimientos contados</label>
-              <span className="mini">Esperado: {money(cuadre.valorInicial + cuadre.totalIngresos - cuadre.totalEgresos)}</span>
+              <span className="mini">Esperado: {money(cuadre.valorInicial + cuadre.totalIngresos)}</span>
               <input
                 id="cierre-base" type="number" min="0" step="0.01" className="sin-flechas" inputMode="decimal" onWheel={(e) => e.currentTarget.blur()}
-                placeholder="Base más ingresos, menos egresos"
+                placeholder="Base más ingresos"
                 value={baseContada}
                 onChange={(e) => setBaseContada(e.target.value)}
                 autoFocus
               />
-              {baseContada !== '' && <Diferencia valor={diferencia(baseContada, cuadre.valorInicial + cuadre.totalIngresos - cuadre.totalEgresos)} />}
+              {baseContada !== '' && <Diferencia valor={diferencia(baseContada, cuadre.valorInicial + cuadre.totalIngresos)} />}
             </div>
             {cuadre.medios.map((medio) => {
               const contado = contados[medio.id] ?? '';
               return (
                 <div key={medio.id} className="field" style={{ marginTop: 8 }}>
                   <label htmlFor={`cierre-medio-${medio.id}`}>{medio.nombre} ({medio.id}) contado{!medio.activo && ' · inactivo'}</label>
-                  <span className="mini">Esperado por ventas: {medio.esperado == null ? 'No disponible: hay pagos sin asignar' : money(medio.esperado)}</span>
+                  <span className="mini">Esperado por ventas: {medio.esperado == null ? 'No disponible: hay pagos sin asignar' : money(medio.esperado)}{medio.propinas > 0 ? ` · incluye propinas ${money(medio.propinas)}` : ''}</span>
                   <input id={`cierre-medio-${medio.id}`} type="number" min="0" step="0.01" className="sin-flechas" inputMode="decimal" onWheel={(e) => e.currentTarget.blur()} value={contado}
                     onChange={(e) => setContados((actuales) => ({ ...actuales, [medio.id]: e.target.value }))} />
                   {contado !== '' && medio.esperado != null && <Diferencia valor={diferencia(contado, medio.esperado)} />}

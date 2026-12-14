@@ -57,7 +57,7 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     ${r.totalPropinas > 0 ? linea('Propinas', money(r.totalPropinas)) : ''}
 
     ${seccion('Formas de pago')}
-    ${r.formasPago.length ? r.formasPago.map((p) => linea(esc(p.nombre), money(p.monto))).join('') : '<div class="vacio">Sin pagos registrados.</div>'}
+    ${r.formasPago.length ? r.formasPago.map((p) => `${linea(esc(p.nombre), money(p.monto))}${p.propina > 0 ? linea('&nbsp;&nbsp;propina incluida', money(p.propina), 'mini') : ''}`).join('') : '<div class="vacio">Sin pagos registrados.</div>'}
 
     ${seccion('Devoluciones')}
     ${r.devoluciones.cantidad
@@ -80,6 +80,7 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     ${linea('Base inicial', money(r.valorInicial))}
     ${linea('Ventas en efectivo', money(r.efectivoVentas))}
     ${r.movimientos.ingresos > 0 ? linea('Ingresos', `+${money(r.movimientos.ingresos)}`) : ''}
+    ${(r.salidasEfectivo || []).map((m) => linea(`${m.tipo === 'RECOGIDA' ? 'Recogida' : 'Egreso'} ${hora(m.fecha)}${m.motivo ? ` · ${esc(m.motivo)}` : ''}`, `-${money(m.monto)}`, 'mini')).join('')}
     ${r.movimientos.egresos > 0 ? linea('Egresos', `-${money(r.movimientos.egresos)}`) : ''}
     ${r.movimientos.recogidas > 0 ? linea('Recogidas parciales', `-${money(r.movimientos.recogidas)}`) : ''}
     ${linea('Esperado en caja', money(r.valorEsperado), 'grand')}
