@@ -35,7 +35,8 @@ FROM nginx:1.27-alpine AS runtime
 # gettext trae envsubst, usado para inyectar el puerto real del backend
 # (PORT) en nginx.conf al arrancar el contenedor (start.sh) — el puerto puede
 # variar segun la variable de entorno configurada en Dokploy.
-RUN apk add --no-cache nodejs npm gettext
+# icu-data-full: formatos en espanol (es-CO) para numeros y fechas; sin el, Node de Alpine solo trae ingles.
+RUN apk add --no-cache nodejs npm gettext icu-data-full
 
 WORKDIR /app
 
