@@ -5,6 +5,7 @@ import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
 import { imprimirCierreCaja } from '../tirillaCierre.js';
+import CruceCierreModal from '../components/CruceCierreModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { PageHeader, Modal, Button, EmptyState, LoadingState } from '../components/ui/index.jsx';
 
@@ -28,6 +29,7 @@ export default function Caja() {
   const [abrirModal, setAbrirModal] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [cerrando, setCerrando] = useState(null);
+  const [cruzando, setCruzando] = useState(null);
   const [tipoMovimiento, setTipoMovimiento] = useState(null);
   const [montoMovimiento, setMontoMovimiento] = useState('');
   const [motivoMovimiento, setMotivoMovimiento] = useState('');
@@ -328,6 +330,11 @@ export default function Caja() {
                         <Icon name="receipt" size={15} /> Tirilla{ap.numeroCierre ? ` #${ap.numeroCierre}` : ''}
                       </button>
                     )}
+                    {ap.estado === 'CERRADA' && puedeCerrar && Array.isArray(ap.cuadreMedios?.medios) && (
+                      <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Cruzar el sobrante de un medio con el faltante de otro" onClick={() => setCruzando(ap)}>
+                        Cruzar medios
+                      </button>
+                    )}
                   </td>
                 </tr>
                 {aperturaPagosAbierta === ap.id && (
@@ -511,6 +518,13 @@ export default function Caja() {
           apertura={cerrando}
           onClose={() => setCerrando(null)}
           onCerrada={() => { setCerrando(null); setCuadresPagos({}); cargar(); }}
+        />
+      )}
+      {cruzando && (
+        <CruceCierreModal
+          apertura={cruzando}
+          onClose={() => setCruzando(null)}
+          onHecho={() => { setCruzando(null); cargar(); }}
         />
       )}
     </div>

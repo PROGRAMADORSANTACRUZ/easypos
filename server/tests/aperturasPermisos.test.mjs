@@ -344,3 +344,31 @@ test('avisa tres veces al llegar al tope sin la base y la recogida se lleva todo
   assert.equal(cuadre.body.valorEsperado, 300000);
   assert.equal(cuadre.body.medios.find((medio) => medio.id === 'EFE').esperado, 0);
   assert.equal(cuadre.body.medios.find((medio) => medio.id === 'QR').esperado, 500000);});
+test('cruza el sobrante de datafono con el faltante de efectivo en un cierre ya hecho, con supervisor', async (t) => {
+  const { solicitar, aperturas, db } = await entorno(t);
+  const passwordHash = await bcrypt.hash('Clave123', 4);
+  db.usuario.findFirst = async () => ({ id: 'adm', usuario: 'admin', activo: true, passwordHash, roles: [{ rol: { nombre: 'ADMIN', permisos: [] } }] });
+  aperturas.push({
+    id: 'turno-9', estado: 'CERRADA', numeroCierre: 9, valorInicial: 300000, totalEfectivo: 1406900,
+    valorEsperado: 655200, valorContado: 606300, diferencia: -48900,
+    cuadreMedios: {
+      base: { esperado: 300000, contado: 300000, diferencia: 0 },
+      medios: [
+        { id: 'EFE', nombre: 'REC EFECTIVO', esEfectivo: true, esperado: 355200, contado: 306300, diferencia: -48900 },
+        { id: 'DTF', nombre: 'DATAFONOS', esEfectivo: false, esperado: 3448100, contado: 3496190, diferencia: 48090 },
+      ],
+      sinAsignar: [],
+    },
+  });
+  const cruce = { desde: 'EFE', hacia: 'DTF', monto: 48090, motivo: 'venta en efectivo pagada con datafono' };
+  assert.equal((await solicitar('POST', '/turno-9/cruces', { cruce, supervisor: { usuario: 'admin', password: 'Clave123' } }, 'caja.ver')).status, 403);
+  assert.equal((await solicitar('POST', '/turno-9/cruces', { cruce, supervisor: { usuario: 'admin', password: 'mala' } }, 'caja.cerrar')).status, 401);
+  const ok = await solicitar('POST', '/turno-9/cruces', { cruce, supervisor: { usuario: 'admin', password: 'Clave123' } }, 'caja.cerrar');
+  assert.equal(ok.status, 200);
+  const cierre = aperturas.find((a) => a.id === 'turno-9');
+  assert.equal(cierre.valorEsperado, 607110);
+  assert.equal(cierre.diferencia, -810);
+  assert.deepEqual(cierre.cuadreMedios.medios.map((m) => [m.id, m.esperado, m.diferencia]), [['EFE', 307110, -810], ['DTF', 3496190, 0]]);
+  assert.equal(cierre.cuadreMedios.cruces[0].posterior, true);
+  assert.equal(cierre.cuadreMedios.cruces[0].autorizadoPor, 'admin');
+});

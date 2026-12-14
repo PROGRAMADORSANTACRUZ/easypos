@@ -48,7 +48,7 @@ router.use((req, res, next) => {
       ? 'caja.abrir'
       : req.method === 'POST' && req.path.endsWith('/movimientos')
         ? 'caja.crear'
-        : req.method === 'POST' && req.path.endsWith('/cerrar')
+        : req.method === 'POST' && (req.path.endsWith('/cerrar') || req.path.endsWith('/cruces'))
           ? 'caja.cerrar'
           : req.method === 'PUT'
             ? 'caja.editar'
@@ -715,6 +715,43 @@ router.post('/:id/cerrar', wrap(async (req, res) => {
     if (e.code === 'P2025') return res.status(404).json({ error: 'Apertura no encontrada' });
     throw e;
   }
+}));
+
+// Cruce entre medios sobre una caja YA cerrada (ej. se cerro sin cruzar un sobrante de datafono con el faltante
+// de efectivo). Con supervisor y motivo: recalcula esperados y diferencias del cierre y queda marcado y auditado.
+router.post('/:id/cruces', wrap(async (req, res) => {
+  const ap = await prisma.aperturaCaja.findUnique({ where: { id: String(req.params.id) } });
+  if (!ap) return res.status(404).json({ error: 'Apertura no encontrada' });
+  if (ap.estado !== 'CERRADA') return res.status(400).json({ error: 'Con la caja abierta, el cruce se hace en la ventana de cierre' });
+  const guardado = ap.cuadreMedios;
+  if (!Array.isArray(guardado?.medios)) return res.status(409).json({ error: 'Este cierre no tiene conteo por medios para cruzar' });
+  const autoriza = await supervisorValido(req.body?.supervisor?.usuario, req.body?.supervisor?.password);
+  if (!autoriza) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    return res.status(401).json({ error: 'Credenciales de supervisor incorrectas' });
+  }
+  const { medios, ajusteEfectivo, cruces } = aplicarCruces(guardado.medios, [req.body?.cruce]);
+  const mediosRecalculados = medios.map((medio) => ({
+    ...medio,
+    diferencia: medio.contado == null || medio.esperado == null ? null : redondear(medio.contado - medio.esperado),
+  }));
+  const valorEsperado = ap.valorEsperado == null ? null : redondear(ap.valorEsperado + ajusteEfectivo);
+  const cruce = { ...cruces[0], autorizadoPor: autoriza.usuario, posterior: true, fecha: new Date().toISOString() };
+  const actualizada = await prisma.aperturaCaja.update({
+    where: { id: ap.id },
+    data: {
+      cuadreMedios: { ...guardado, medios: mediosRecalculados, cruces: [...(guardado.cruces || []), cruce] },
+      valorEsperado,
+      totalEfectivo: ap.totalEfectivo == null ? null : redondear(ap.totalEfectivo + ajusteEfectivo),
+      diferencia: ap.valorContado == null || valorEsperado == null ? ap.diferencia : redondear(ap.valorContado - valorEsperado),
+    },
+    include: conRelaciones,
+  });
+  await auditar({
+    req, usuarioId: autoriza.id, accion: 'EDITAR', entidad: 'cruce_medios_cierre', entidadId: ap.id,
+    detalle: `Posterior al cierre N.º ${ap.numeroCierre ?? ''}: ${cruce.monto} de ${cruce.desde} a ${cruce.hacia} · autorizó ${autoriza.usuario} · ${cruce.motivo}`.slice(0, 500),
+  });
+  res.json(actualizada);
 }));
 
 router.put('/:id', wrap(async (req, res) => {

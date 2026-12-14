@@ -81,7 +81,7 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
       : '<div class="vacio">Sin ventas.</div>'}
 
     ${(r.cruces || []).length ? `${seccion('Cruces entre medios')}
-      ${r.cruces.map((c) => `${linea(`${esc(c.desdeNombre || c.desde)} → ${esc(c.haciaNombre || c.hacia)}`, money(c.monto))}<div class="vacio">${esc(c.motivo)} · autorizó ${esc(c.autorizadoPor || '')}</div>`).join('')}` : ''}
+      ${r.cruces.map((c) => `${linea(`${esc(c.desdeNombre || c.desde)} → ${esc(c.haciaNombre || c.hacia)}`, money(c.monto))}<div class="vacio">${esc(c.motivo)} · autorizó ${esc(c.autorizadoPor || '')}${c.posterior ? ' · posterior al cierre' : ''}</div>`).join('')}` : ''}
 
     ${seccion('Efectivo')}
     ${linea('Base inicial', money(r.valorInicial))}
