@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { armarResumenCierre } from '../src/routes/aperturas.js';
+import { armarResumenCierre, facturasDelMedio } from '../src/routes/aperturas.js';
 import { htmlTirillaCierre } from '../../client/src/tirillaCierreHtml.js';
 
 const apertura = {
@@ -44,4 +44,18 @@ test('el resumen del cierre separa contado y credito, suma descuentos y ordena l
   for (const texto of ['CIERRE DE CAJA N.º 000007', 'ANA PÉREZ', 'A crédito (1)', 'QR Bancolombia', 'DV3', 'PAN', 'Faltante']) {
     assert.ok(html.includes(texto), `falta "${texto}" en la tirilla`);
   }
+});
+
+test('lista las facturas pagadas con un medio, con lo pagado en ese medio y su parte de propina', () => {
+  const formas = [{ id: 'EFE', formaPagoDian: '10-Efectivo' }, { id: 'QR' }, { id: 'TRE' }];
+  const docs = [
+    { id: 'a', prefijo: 'FE', numeroFactura: 5, createdAt: '2026-12-14T20:00:00Z', total: 37000, propina: 0, credito: false, pagos: [{ formaPago: 'TRE', monto: 37000 }] },
+    { id: 'b', prefijo: 'FE', numeroFactura: 3, createdAt: '2026-12-14T19:00:00Z', total: 100000, propina: 10000, credito: false, metodoPago: 'QR + EFE',
+      pagos: [{ formaPago: 'QR', monto: 55000 }, { formaPago: 'EFE', monto: 55000 }] },
+    { id: 'c', prefijo: 'FE', numeroFactura: 4, createdAt: '2026-12-14T19:30:00Z', total: 20000, propina: 0, credito: false, metodoPago: 'EFECTIVO', pagos: [] },
+  ];
+  assert.deepEqual(facturasDelMedio(docs, 'TRE', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto]), [['FE5', 37000, 0, false]]);
+  assert.deepEqual(facturasDelMedio(docs, 'QR', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto, f.total]), [['FE3', 55000, 5000, true, 110000]]);
+  // El efectivo historico (EFECTIVO) cuenta en el unico medio de efectivo; ordenadas por hora.
+  assert.deepEqual(facturasDelMedio(docs, 'EFE', formas).map((f) => [f.numero, f.monto]), [['FE3', 55000], ['FE4', 20000]]);
 });

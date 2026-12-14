@@ -130,6 +130,48 @@ export function efectivoDeFactura(f, formas = []) {
     .reduce((s, p) => s + p.monto, 0);
 }
 
+// Reparte la propina de una factura entre sus pagos en proporcion a lo pagado con cada medio: [pesos por pago].
+export function propinaPorPago(propinaFactura, pagos) {
+  const propina = Math.round((Number(propinaFactura) || 0) * 100);
+  const pagado = pagos.reduce((suma, p) => suma + Math.max(0, Math.round(p.monto * 100)), 0);
+  if (!(propina > 0) || !(pagado > 0)) return pagos.map(() => 0);
+  let repartido = 0;
+  return pagos.map((p, indice) => {
+    const parte = indice === pagos.length - 1 ? propina - repartido : Math.round(propina * Math.max(0, Math.round(p.monto * 100)) / pagado);
+    repartido += parte;
+    return parte / 100;
+  });
+}
+
+// Facturas del turno pagadas (total o parcialmente) con un medio: lo pagado con ese medio y su parte de propina.
+// Un pago de efectivo con codigo historico (EFECTIVO) cuenta en el unico medio de efectivo, igual que en el cuadre.
+export function facturasDelMedio(documentos, metodo, formas = []) {
+  const efectivos = formas.filter((forma) => esMedioEfectivo(forma.id, formas));
+  const esEseMedio = (codigo) => codigo === metodo
+    || (efectivos.length === 1 && efectivos[0].id === metodo && !formas.some((forma) => forma.id === codigo) && esMedioEfectivo(codigo, formas));
+  const filas = [];
+  for (const doc of documentos) {
+    const pagos = pagosParaCuadre(doc);
+    const propinas = propinaPorPago(doc.propina, pagos);
+    let monto = 0;
+    let propina = 0;
+    pagos.forEach((p, i) => { if (esEseMedio(p.metodo)) { monto += p.monto; propina += propinas[i]; } });
+    if (monto <= 0) continue;
+    filas.push({
+      id: doc.id,
+      numero: `${doc.prefijo || ''}${doc.numeroFactura ?? ''}`,
+      fecha: doc.createdAt,
+      cajero: doc.usuario?.nombre || doc.usuario?.usuario || '',
+      total: redondear((doc.total || 0) + (doc.propina || 0)),
+      monto: redondear(monto),
+      propina: redondear(propina),
+      mixto: pagos.length > 1,
+      metodoPago: doc.metodoPago || '',
+    });
+  }
+  return filas.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+}
+
 // Calcula el cuadre de una apertura a partir de sus facturas.
 async function calcularCuadre(apertura) {
   const where = { aperturaId: apertura.id };
@@ -166,19 +208,11 @@ async function calcularCuadre(apertura) {
   const propinasPorMedio = {};
   for (const f of todas) {
     const pagos = pagosParaCuadre(f);
-    for (const p of pagos) {
+    const propinas = propinaPorPago(f.propina, pagos);
+    pagos.forEach((p, i) => {
       acum[p.metodo] = (acum[p.metodo] || 0) + p.monto;
-    }
-    const propina = Math.round((Number(f.propina) || 0) * 100);
-    const pagado = pagos.reduce((suma, p) => suma + Math.max(0, Math.round(p.monto * 100)), 0);
-    if (propina > 0 && pagado > 0) {
-      let repartido = 0;
-      pagos.forEach((p, indice) => {
-        const parte = indice === pagos.length - 1 ? propina - repartido : Math.round(propina * Math.max(0, Math.round(p.monto * 100)) / pagado);
-        repartido += parte;
-        propinasPorMedio[p.metodo] = (propinasPorMedio[p.metodo] || 0) + parte / 100;
-      });
-    }
+      if (propinas[i]) propinasPorMedio[p.metodo] = (propinasPorMedio[p.metodo] || 0) + propinas[i];
+    });
   }
   const desglosePagos = Object.entries(acum)
     .map(([metodo, monto]) => ({ metodo, monto: Math.round(monto * 100) / 100, propina: redondear(propinasPorMedio[metodo] || 0) }))
@@ -348,6 +382,26 @@ router.post('/:id/recogidas', wrap(async (req, res) => {
   await prisma.aperturaCaja.updateMany({ where: { id }, data: { avisosRecogida: 0 } });
   await auditar({ req, accion: 'CREAR', entidad: 'movimiento_caja', entidadId: movimiento.id, detalle: `RECOGIDA ${monto} • ${motivo}` });
   res.status(201).json({ movimiento, ...estadoRecogida({ ...ap, avisosRecogida: 0 }, { efectivoDisponible: 0 }) });
+}));
+
+// Facturas del turno pagadas con un medio (?metodo=TRE), para revisar diferencias del cierre.
+router.get('/:id/facturas-medio', wrap(async (req, res) => {
+  const ap = await prisma.aperturaCaja.findUnique({ where: { id: String(req.params.id) } });
+  if (!ap) return res.status(404).json({ error: 'Apertura no encontrada' });
+  const metodo = String(req.query.metodo || '').trim();
+  if (!metodo) return res.status(400).json({ error: 'Indica el medio de pago' });
+  const where = { aperturaId: ap.id };
+  const select = {
+    id: true, total: true, propina: true, metodoPago: true, credito: true, prefijo: true, numeroFactura: true, createdAt: true,
+    usuario: { select: { nombre: true, usuario: true } },
+    pagos: { where: { formaPago: { not: null } }, select: { formaPago: true, monto: true } },
+  };
+  const [facturas, ventas, formas] = await Promise.all([
+    prisma.factura.findMany({ where, select }),
+    prisma.facturaVenta.findMany({ where, select }),
+    prisma.formaPago.findMany({ select: { id: true, formaPago: true, formaPagoDian: true, activo: true } }),
+  ]);
+  res.json(facturasDelMedio([...facturas, ...ventas], metodo, formas));
 }));
 
 // Preview del cuadre (base + efectivo del turno). No modifica nada.

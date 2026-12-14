@@ -22,6 +22,20 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
   }, [apertura.id]);
 
   const diferencia = (contado, esperado) => contado === '' ? null : Math.round((Number(contado) - esperado) * 100) / 100;
+  // Facturas de un medio de pago (para encontrar la que quedo con el medio equivocado).
+  const [medioAbierto, setMedioAbierto] = useState(null);
+  const [facturasMedio, setFacturasMedio] = useState(null);
+  const verFacturasMedio = async (metodo) => {
+    if (medioAbierto === metodo) return setMedioAbierto(null);
+    setMedioAbierto(metodo);
+    setFacturasMedio(null);
+    try {
+      setFacturasMedio(await api.get(`/aperturas/${apertura.id}/facturas-medio?metodo=${encodeURIComponent(metodo)}`));
+    } catch (err) {
+      notify(err.message, 'err');
+      setFacturasMedio([]);
+    }
+  };
   // Recogidas parciales y egresos del turno, de la mas antigua a la mas reciente.
   const movimientosEfectivo = (cuadre?.movimientos || [])
     .filter((m) => m.tipo === 'RECOGIDA' || m.tipo === 'EGRESO')
@@ -92,12 +106,43 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
                 cuadre.desglosePagos.map((p) => {
                   const medio = cuadre.medios.find((item) => item.id === p.metodo);
                   return (
-                    <div key={p.metodo} className="row between" style={{ fontSize: 14 }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name={medio?.esEfectivo || /^efectivo/i.test(p.metodo) ? 'cash' : /^cr[eé]dito/i.test(p.metodo) ? 'receipt' : 'card'} size={15} />{medio ? `${medio.nombre} (${medio.id})` : p.metodo}</span>
+                    <div key={p.metodo}>
+                    <button
+                      type="button"
+                      className="row between"
+                      style={{ fontSize: 14, width: '100%', background: 'none', border: 0, padding: '2px 0', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}
+                      onClick={() => verFacturasMedio(p.metodo)}
+                      aria-expanded={medioAbierto === p.metodo}
+                      title="Ver las facturas pagadas con este medio"
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name={medio?.esEfectivo || /^efectivo/i.test(p.metodo) ? 'cash' : /^cr[eé]dito/i.test(p.metodo) ? 'receipt' : 'card'} size={15} />{medio ? `${medio.nombre} (${medio.id})` : p.metodo}<span className="mini" style={{ textDecoration: 'underline' }}>{medioAbierto === p.metodo ? 'ocultar' : 'ver facturas'}</span></span>
                       <span style={{ textAlign: 'right' }}>
                         <b>{money(p.monto)}</b>
                         {p.propina > 0 && <span className="mini" style={{ display: 'block' }}>propina {money(p.propina)}</span>}
                       </span>
+                    </button>
+                    {medioAbierto === p.metodo && (
+                      <div style={{ margin: '4px 0 8px', padding: 6, border: '1px dashed var(--border)', borderRadius: 6, maxHeight: 260, overflowY: 'auto' }}>
+                        {facturasMedio === null ? <span className="mini">Cargando…</span> : !facturasMedio.length ? <span className="mini">Sin facturas.</span> : (
+                          <table style={{ fontSize: 12 }}>
+                            <thead><tr><th>Factura</th><th>Hora</th><th>Cajero</th><th style={{ textAlign: 'right' }}>En este medio</th><th style={{ textAlign: 'right' }}>Propina</th><th style={{ textAlign: 'right' }}>Total fact.</th></tr></thead>
+                            <tbody>
+                              {facturasMedio.map((fila) => (
+                                <tr key={fila.id} title={fila.mixto ? `Pago mixto: ${fila.metodoPago}` : undefined}>
+                                  <td style={{ fontWeight: 700 }}>{fila.numero}{fila.mixto && <span className="badge orange" style={{ marginLeft: 4 }}>mixto</span>}</td>
+                                  <td>{fila.fecha ? new Date(fila.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : ''}</td>
+                                  <td>{fila.cajero}</td>
+                                  <td style={{ textAlign: 'right' }}>{money(fila.monto)}</td>
+                                  <td style={{ textAlign: 'right' }}>{fila.propina ? money(fila.propina) : ''}</td>
+                                  <td style={{ textAlign: 'right' }}>{money(fila.total)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                        {facturasMedio?.length > 0 && <div className="mini" style={{ marginTop: 4 }}>{facturasMedio.length} factura(s) · suma {money(facturasMedio.reduce((s, f) => s + f.monto, 0))}</div>}
+                      </div>
+                    )}
                     </div>
                   );
                 })
