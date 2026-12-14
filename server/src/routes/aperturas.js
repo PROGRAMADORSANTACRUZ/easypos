@@ -471,7 +471,7 @@ export function armarResumenCierre({ apertura, cuadre, documentos = [], detalles
     formasPago: cuadre.desglosePagos.map((pago) => ({ metodo: pago.metodo, nombre: nombreMedio(pago.metodo), monto: pago.monto, propina: pago.propina || 0 })),
     salidasEfectivo: (cuadre.movimientos || [])
       .filter((m) => m.tipo === 'RECOGIDA' || m.tipo === 'EGRESO')
-      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
+      .sort((a, b) => (a.tipo === b.tipo ? new Date(a.fecha) - new Date(b.fecha) : a.tipo === 'EGRESO' ? -1 : 1))
       .map((m) => ({ tipo: m.tipo, fecha: m.fecha, monto: redondear(m.monto), motivo: m.motivo || '', usuario: m.usuario?.usuario || '' })),
     descuentos: {
       total: redondear([...promociones.values()].reduce((suma, valor) => suma + valor, 0)),

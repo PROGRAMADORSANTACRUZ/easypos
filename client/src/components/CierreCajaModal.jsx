@@ -36,10 +36,10 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
       setFacturasMedio([]);
     }
   };
-  // Recogidas parciales y egresos del turno, de la mas antigua a la mas reciente.
+  // Egresos primero y luego recogidas (cada grupo por hora); el orden no cambia el efectivo esperado.
   const movimientosEfectivo = (cuadre?.movimientos || [])
     .filter((m) => m.tipo === 'RECOGIDA' || m.tipo === 'EGRESO')
-    .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+    .sort((a, b) => (a.tipo === b.tipo ? new Date(a.fecha) - new Date(b.fecha) : a.tipo === 'EGRESO' ? -1 : 1));
   const valorValido = (valor) => valor === '' || (Number.isFinite(Number(valor)) && Number(valor) >= 0
     && Math.abs(Number(valor) * 100 - Math.round(Number(valor) * 100)) < 0.000001);
 
@@ -185,8 +185,8 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
                     <b style={{ whiteSpace: 'nowrap' }}>-{money(m.monto)}</b>
                   </div>
                 ))}
-                {cuadre.totalRecogidas > 0 && <div className="row between mini" style={{ borderTop: '1px dashed var(--border)', marginTop: 4, paddingTop: 4 }}><span>Total recogidas</span><b>-{money(cuadre.totalRecogidas)}</b></div>}
-                {cuadre.totalEgresos > 0 && <div className="row between mini"><span>Total egresos</span><b>-{money(cuadre.totalEgresos)}</b></div>}
+                {cuadre.totalEgresos > 0 && <div className="row between mini" style={{ borderTop: '1px dashed var(--border)', marginTop: 4, paddingTop: 4 }}><span>Total egresos</span><b>-{money(cuadre.totalEgresos)}</b></div>}
+                {cuadre.totalRecogidas > 0 && <div className="row between mini" style={cuadre.totalEgresos > 0 ? undefined : { borderTop: '1px dashed var(--border)', marginTop: 4, paddingTop: 4 }}><span>Total recogidas</span><b>-{money(cuadre.totalRecogidas)}</b></div>}
               </div>
             )}
             {cuadre.sinAsignar.length > 0 && (
