@@ -696,6 +696,16 @@ export default function Facturas({ electronica = true }) {
   };
   const [facturas, setFacturas] = useState([]);
   const [pendientes, setPendientes] = useState([]);
+  // Buscador de mesas/pedidos por facturar: numero de mesa (exacto), pedido, mesera o cliente.
+  const [busquedaMesa, setBusquedaMesa] = useState('');
+  const textoMesa = busquedaMesa.trim().toLowerCase();
+  const pendientesVista = !textoMesa ? pendientes : pendientes.filter((p) => {
+    if (/^\d+$/.test(textoMesa)) {
+      return String(p.mesa?.numero ?? '') === textoMesa || String(p.id) === textoMesa || String(p.consecutivoDia ?? '') === textoMesa;
+    }
+    return [p.mesa?.nombre, p.mesera?.nombre, p.clienteRel?.nombre, p.cliente, p.tipo === 'DOMICILIO' ? 'domicilio' : 'mesa']
+      .some((valor) => String(valor || '').toLowerCase().includes(textoMesa));
+  });
   const [pagosPedidos, setPagosPedidos] = useState({});
   const [formasPagoMaestro, setFormasPagoMaestro] = useState([]);
   const mediosActivos = formasPagoActivas(formasPagoMaestro);
@@ -1507,6 +1517,20 @@ export default function Facturas({ electronica = true }) {
               <Icon name="cash" size={16} /> <b>Caja abierta</b>{apertura.caja?.nombre ? ` · ${apertura.caja.nombre}` : ''} — base <b>{money(apertura.valorInicial)}</b>
               <span className="mini" style={{ marginLeft: 8 }}>desde {fecha(apertura.fechaApertura)}</span>
             </div>
+            <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
+              <input
+                type="search"
+                aria-label="Buscar mesa o pedido por facturar"
+                placeholder="Buscar mesa, mesera o cliente…"
+                value={busquedaMesa}
+                onChange={(e) => setBusquedaMesa(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setBusquedaMesa('');
+                  // Enter con un solo resultado abre su cobro.
+                  if (e.key === 'Enter' && textoMesa && pendientesVista.length === 1) abrirCobro(pendientesVista[0]);
+                }}
+              />
+            </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <IndicadorRecogida estado={recogida.estado} onClick={abrirRecogida} />
               <button className="btn btn-sm" onClick={() => navigate('/caja')}>Ir a Caja</button>
@@ -1580,12 +1604,14 @@ export default function Facturas({ electronica = true }) {
 
       {/* Pedidos por facturar */}
       <div className="card" style={{ marginBottom: 20 }}>
-        <h3 style={{ marginTop: 0 }}>Por facturar ({pendientes.length})</h3>
+        <h3 style={{ marginTop: 0 }}>Por facturar ({textoMesa ? `${pendientesVista.length} de ${pendientes.length}` : pendientes.length})</h3>
         {pendientes.length === 0 ? (
           <p className="empty">No hay pedidos abiertos.</p>
+        ) : pendientesVista.length === 0 ? (
+          <p className="empty">Ninguna mesa o pedido coincide con «{busquedaMesa.trim()}». <button type="button" className="btn btn-sm" onClick={() => setBusquedaMesa('')}>Ver todos</button></p>
         ) : (
           <div className="cards-grid" style={{ alignItems: 'stretch' }}>
-            {pendientes.map((p) => {
+            {pendientesVista.map((p) => {
               const totalP = totalPedido(p);
               const esDomi = p.tipo === 'DOMICILIO';
               const nombreCli = p.clienteRel?.nombre || p.cliente || 'Consumidor Final';
