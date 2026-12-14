@@ -5,51 +5,62 @@ import { permisoModuloFacturacion } from '../middleware/auth.js';
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+// tipo VENTA: factura directa congelada (permiso de facturacion). tipo DOMICILIO: domicilio a medio tomar
+// (permiso domicilios.crear); guarda ademas los datos del cliente, forma de pago, observaciones y ubicacion.
+const tipoDe = (req) => (String((req.method === 'POST' ? req.body?.tipo : req.query.tipo) || '').toUpperCase() === 'DOMICILIO' ? 'DOMICILIO' : 'VENTA');
+
 router.use((req, res, next) => {
+  if (tipoDe(req) === 'DOMICILIO') {
+    if ((req.usuario?.permisos || []).includes('domicilios.crear')) return next();
+    return res.status(403).json({ error: 'No tienes permiso para congelar domicilios' });
+  }
   const electronica = req.method === 'GET' || req.method === 'DELETE'
     ? req.query.electronica !== 'false'
     : req.body?.electronica !== false;
   return permisoModuloFacturacion(electronica ? 'facturas' : 'factura_venta')(req, res, next);
 });
 
+const campos = { id: true, cliente: true, pago: true, items: true, datos: true, createdAt: true };
+const filtro = (req) => (tipoDe(req) === 'DOMICILIO'
+  ? { usuarioId: req.usuario.id, tipo: 'DOMICILIO' }
+  : { usuarioId: req.usuario.id, tipo: 'VENTA', electronica: req.query.electronica !== 'false' });
+
 router.get('/', wrap(async (req, res) => {
-  const electronica = req.query.electronica !== 'false';
-  const ventas = await prisma.ventaCongelada.findMany({
-    where: { usuarioId: req.usuario.id, electronica },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true, cliente: true, pago: true, items: true, createdAt: true },
-  });
+  const ventas = await prisma.ventaCongelada.findMany({ where: filtro(req), orderBy: { createdAt: 'desc' }, select: campos });
   res.json(ventas);
 }));
 
 router.post('/', wrap(async (req, res) => {
-  const { electronica, cliente, pago, items } = req.body;
-  if (typeof electronica !== 'boolean') return res.status(400).json({ error: 'Tipo de factura inválido' });
+  const tipo = tipoDe(req);
+  const { electronica, cliente, pago, items, datos } = req.body;
+  if (tipo === 'VENTA' && typeof electronica !== 'boolean') return res.status(400).json({ error: 'Tipo de factura inválido' });
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
     return res.status(400).json({ error: 'La venta debe tener entre 1 y 100 productos' });
   }
   if (items.some((item) => !item?.producto?.id || !Number.isFinite(Number(item.cantidad)) || Number(item.cantidad) <= 0)) {
     return res.status(400).json({ error: 'Los productos de la venta no son válidos' });
   }
+  if (datos != null && (typeof datos !== 'object' || Array.isArray(datos) || JSON.stringify(datos).length > 20000)) {
+    return res.status(400).json({ error: 'Los datos del domicilio no son válidos' });
+  }
 
   const venta = await prisma.ventaCongelada.create({
     data: {
       usuarioId: req.usuario.id,
-      electronica,
-      cliente: typeof cliente === 'string' ? cliente : null,
-      pago: typeof pago === 'string' && pago ? pago : 'EFECTIVO',
+      tipo,
+      electronica: tipo === 'VENTA' ? electronica : true,
+      cliente: typeof cliente === 'string' ? cliente.slice(0, 250) : null,
+      pago: typeof pago === 'string' && pago ? pago.slice(0, 50) : 'EFECTIVO',
       items,
+      ...(tipo === 'DOMICILIO' && datos && { datos }),
     },
-    select: { id: true, cliente: true, pago: true, items: true, createdAt: true },
+    select: campos,
   });
   res.status(201).json(venta);
 }));
 
 router.delete('/:id', wrap(async (req, res) => {
-  const electronica = req.query.electronica !== 'false';
-  const resultado = await prisma.ventaCongelada.deleteMany({
-    where: { id: req.params.id, usuarioId: req.usuario.id, electronica },
-  });
+  const resultado = await prisma.ventaCongelada.deleteMany({ where: { id: req.params.id, ...filtro(req) } });
   if (resultado.count === 0) return res.status(404).json({ error: 'Venta congelada no encontrada' });
   res.status(204).end();
 }));

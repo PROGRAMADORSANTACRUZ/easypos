@@ -4,7 +4,8 @@ import { auditar } from '../auditoria.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const permisosLectura = ['empresa.ver', 'facturas.ver', 'facturas.crear', 'factura_venta.ver', 'factura_venta.crear'];
+// Domicilios muestra los mismos medios de pago activos que la caja.
+const permisosLectura = ['empresa.ver', 'facturas.ver', 'facturas.crear', 'factura_venta.ver', 'factura_venta.crear', 'domicilios.ver', 'domicilios.crear'];
 
 router.use((req, res, next) => {
   const permisos = req.usuario?.permisos || [];

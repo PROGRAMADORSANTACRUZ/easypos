@@ -682,6 +682,8 @@ model VentaCongelada {
   cliente    String?
   pago       String   @default("EFECTIVO")
   items      Json
+  tipo       String   @default("VENTA") @db.VarChar(20) // VENTA (factura directa) | DOMICILIO
+  datos      Json?    // domicilio: { cliente, metodoPago, observaciones, ubicacion }
   createdAt  DateTime @default(now())
 
   @@index([usuarioId, electronica, createdAt])

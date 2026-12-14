@@ -1577,7 +1577,9 @@ export default function Facturas({ electronica = true }) {
               const nombreCli = p.clienteRel?.nombre || p.cliente || 'Consumidor Final';
               // Sin cliente asociado se muestra el NIT estándar DIAN del consumidor final.
               const cedulaCli = p.clienteRel?.documento || clienteDefault?.documento || '222222222222';
-              const metodoDomi = (p.metodoPago || 'Efectivo');
+              // El domicilio guarda el codigo del medio de pago (EFE, DAT…); los antiguos guardaban el nombre.
+              const medioDomi = mediosActivos.find((m) => m.codigo === p.metodoPago);
+              const metodoDomi = medioDomi?.nombre || p.metodoPago || 'Efectivo';
               return (
               <div key={p.id} className="factura-card">
                 {/* 1. Tipo de pedido / trazabilidad */}
@@ -1627,7 +1629,7 @@ export default function Facturas({ electronica = true }) {
                 <div className="fc-sec">
                   <div className="fc-sec-title">Método de pago</div>
                   <div className="fc-metodo">
-                    <Icon name={esDomi && /TARJETA/i.test(metodoDomi) ? 'card' : 'cash'} size={15} />
+                    <Icon name={esDomi && (medioDomi ? medioDomi.icono === 'card' : /TARJETA/i.test(metodoDomi)) ? 'card' : 'cash'} size={15} />
                     {esDomi ? metodoDomi : 'Se define al cobrar'}
                   </div>
                 </div>

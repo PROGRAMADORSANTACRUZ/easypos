@@ -8,8 +8,10 @@ import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import { LoadingState, overlayCierre } from '../components/ui/index.jsx';
 import SeguimientoPedido from '../components/SeguimientoPedido.jsx';
+import { formasPagoActivas } from '../pagosMultiples.js';
 
-const FORMAS_PAGO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Nequi', 'Daviplata'];
+// Respaldo si no se pueden leer los medios de pago del sistema (mismos nombres de antes).
+const FORMAS_PAGO_RESPALDO = ['Efectivo', 'Tarjeta', 'Transferencia', 'Nequi', 'Daviplata'].map((nombre) => ({ codigo: nombre, nombre }));
 
 // Tipos de identificación DIAN habituales
 const TIPOS_ID = [
@@ -120,6 +122,9 @@ export default function Pedidos() {
   const [pedidoCreado, setPedidoCreado] = useState(null); // { id, token }
   const [seguimientoAbierto, setSeguimientoAbierto] = useState(false);
   const [ultimo, setUltimo] = useState(null);
+  const [formasPago, setFormasPago] = useState(FORMAS_PAGO_RESPALDO);
+  const [congelados, setCongelados] = useState([]);
+  const [congelando, setCongelando] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -138,7 +143,75 @@ export default function Pedidos() {
         setCargando(false);
       }
     })();
+    // Mismos medios de pago activos que la caja (Parámetros → Formas de pago).
+    api.get('/formas-pago')
+      .then((registros) => { const activas = formasPagoActivas(registros); if (activas.length) setFormasPago(activas); })
+      .catch(() => {});
+    api.get('/ventas-congeladas?tipo=DOMICILIO').then((lista) => setCongelados(Array.isArray(lista) ? lista : [])).catch(() => {});
   }, []);
+
+  const limpiarPedido = () => {
+    setCarrito([]);
+    setObservaciones('');
+    setCliente(CLIENTE_VACIO);
+    setMetodoPago('');
+    setUbicacion(null);
+  };
+
+  // Congela el domicilio a medio tomar (productos, datos del cliente, forma de pago, observaciones y ubicación).
+  const congelar = async () => {
+    if (!puedeCrear) return notify('No tienes permiso para crear domicilios', 'err');
+    if (carrito.length === 0) return notify('Agrega al menos un producto', 'err');
+    setCongelando(true);
+    try {
+      const nombre = [cliente.primerNombre, cliente.primerApellido].map((s) => s.trim()).filter(Boolean).join(' ');
+      const nuevo = await api.post('/ventas-congeladas', {
+        tipo: 'DOMICILIO',
+        cliente: nombre || null,
+        pago: metodoPago || '',
+        items: carrito,
+        datos: { cliente, metodoPago, observaciones, ubicacion },
+      });
+      setCongelados((actuales) => [nuevo, ...actuales]);
+      limpiarPedido();
+      setDatosAbierto(false);
+      notify('Domicilio congelado');
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setCongelando(false);
+    }
+  };
+
+  // Retoma un domicilio congelado con los precios y datos actuales de los productos.
+  const retomar = async (congelado) => {
+    if (carrito.length && !confirm('Hay un domicilio en curso. ¿Reemplazarlo por el congelado? (puedes congelar el actual primero)')) return;
+    try {
+      await api.del(`/ventas-congeladas/${congelado.id}?tipo=DOMICILIO`);
+    } catch (e) {
+      return notify(e.message, 'err');
+    }
+    const datos = congelado.datos || {};
+    setCarrito((congelado.items || [])
+      .map((c) => ({ ...c, producto: productos.find((p) => p.id === c.producto?.id) || c.producto }))
+      .filter((c) => c.producto));
+    setCliente({ ...CLIENTE_VACIO, ...(datos.cliente || {}) });
+    setMetodoPago(datos.metodoPago || '');
+    setObservaciones(datos.observaciones || '');
+    setUbicacion(datos.ubicacion || null);
+    setCongelados((actuales) => actuales.filter((c) => c.id !== congelado.id));
+    notify('Domicilio retomado');
+  };
+
+  const descartarCongelado = async (congelado) => {
+    if (!confirm('¿Descartar este domicilio congelado?')) return;
+    try {
+      await api.del(`/ventas-congeladas/${congelado.id}?tipo=DOMICILIO`);
+      setCongelados((actuales) => actuales.filter((c) => c.id !== congelado.id));
+    } catch (e) {
+      notify(e.message, 'err');
+    }
+  };
 
   const items = useMemo(
     () =>
@@ -290,11 +363,7 @@ export default function Pedidos() {
       const ref = { id: creado.id, token: creado.seguimientoToken };
       setPedidoCreado(ref);
       setUltimo(ref);
-      setCarrito([]);
-      setObservaciones('');
-      setCliente(CLIENTE_VACIO);
-      setMetodoPago('');
-      setUbicacion(null);
+      limpiarPedido();
       setDatosAbierto(false);
       setExitoAbierto(true);
       // Refresca la lista para que el cliente recién creado quede sugerido la próxima vez
@@ -372,6 +441,23 @@ export default function Pedidos() {
             </span>
           </div>
 
+          {congelados.length > 0 && (
+            <div className="domicilios-congelados" aria-label="Domicilios congelados">
+              <div className="mini" style={{ fontWeight: 700, marginBottom: 4 }}>Domicilios congelados ({congelados.length})</div>
+              {congelados.map((c) => (
+                <div key={c.id} className="row between" style={{ gap: 6, padding: '4px 0', borderTop: '1px dashed var(--border)' }}>
+                  <span className="mini" style={{ minWidth: 0 }}>
+                    <b>{c.cliente || 'Sin nombre'}</b> · {(c.items || []).length} prod. · {new Date(c.createdAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  <span className="row" style={{ gap: 4, flexShrink: 0 }}>
+                    <button className="btn btn-sm" onClick={() => retomar(c)}>Retomar</button>
+                    <button className="btn btn-sm" title="Descartar" aria-label="Descartar domicilio congelado" onClick={() => descartarCongelado(c)}><Icon name="delete" size={14} /></button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {items.length === 0 ? (
             <div className="carrito-vacio">
               <Icon name="cart" size={40} strokeWidth={1.4} />
@@ -430,6 +516,14 @@ export default function Pedidos() {
               <span>Subtotal</span>
               <span>{money(subtotal)}</span>
             </div>
+            <button
+              className="btn"
+              disabled={!puedeCrear || items.length === 0 || congelando}
+              onClick={congelar}
+              title="Guardar este domicilio para atender otro y retomarlo después"
+            >
+              <Icon name="freeze" size={18} /> {congelando ? 'Congelando…' : 'Congelar'}
+            </button>
             <button
               className="btn btn-primary carrito-cta"
               disabled={!puedeCrear || items.length === 0}
@@ -539,14 +633,14 @@ export default function Pedidos() {
             <div className="field">
               <label>Forma de pago *</label>
               <div className="mesera-grid">
-                {FORMAS_PAGO.map((fp) => (
+                {formasPago.map((fp) => (
                   <button
-                    key={fp}
+                    key={fp.codigo}
                     type="button"
-                    className={`mesera-card ${metodoPago === fp ? 'sel' : ''}`}
-                    onClick={() => setMetodoPago(fp)}
+                    className={`mesera-card ${metodoPago === fp.codigo ? 'sel' : ''}`}
+                    onClick={() => setMetodoPago(fp.codigo)}
                   >
-                    <div className="mesera-nombre">{fp}</div>
+                    <div className="mesera-nombre">{fp.nombre}</div>
                   </button>
                 ))}
               </div>
@@ -564,6 +658,9 @@ export default function Pedidos() {
             <div className="row" style={{ marginTop: 14 }}>
               <button className="btn" onClick={() => setDatosAbierto(false)}>
                 <Icon name="back" size={16} /> Volver
+              </button>
+              <button className="btn" disabled={!puedeCrear || congelando} onClick={congelar} title="Guardar este domicilio para seguir después">
+                <Icon name="freeze" size={16} /> {congelando ? 'Congelando…' : 'Congelar'}
               </button>
               <button className="btn btn-primary" style={{ flex: 1 }} disabled={!puedeCrear || enviando} onClick={enviarPedido}>
                 {enviando ? 'Enviando...' : <><Icon name="check" size={16} /> Enviar pedido ({money(subtotal)})</>}

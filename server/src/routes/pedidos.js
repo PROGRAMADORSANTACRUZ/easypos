@@ -530,6 +530,11 @@ router.get('/:id/seguimiento', wrap(async (req, res) => {
     return res.status(403).json({ error: 'Token de seguimiento inválido' });
   }
   const total = pedido.items.reduce((s, it) => s + it.precioUnit * it.cantidad, 0);
+  // El pedido guarda el codigo del medio de pago (EFE, DAT…): al cliente se le muestra su nombre.
+  let medio = null;
+  try {
+    if (pedido.metodoPago) medio = await prisma.formaPago.findUnique({ where: { id: pedido.metodoPago }, select: { formaPago: true } });
+  } catch { /* sin maestro de medios: se muestra el valor guardado */ }
   res.json({
     id: pedido.id,
     estado: pedido.estado,
@@ -537,7 +542,7 @@ router.get('/:id/seguimiento', wrap(async (req, res) => {
     repartidor: pedido.repartidor,
     cliente: pedido.cliente,
     direccion: pedido.clienteRel?.direccion || null,
-    metodoPago: pedido.metodoPago,
+    metodoPago: medio?.formaPago || pedido.metodoPago,
     latDestino: pedido.latDestino,
     lngDestino: pedido.lngDestino,
     latRepartidor: pedido.latRepartidor,
