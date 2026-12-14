@@ -482,7 +482,10 @@ router.put('/:id/pagos', wrap(async (req, res) => {
     .map(([formaPago, monto]) => ({ formaPago, monto }));
   if (agrupados.length > 4) return res.status(400).json({ error: 'La factura admite hasta cuatro medios de pago distintos' });
 
-  const formato = (valor) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(valor);
+  // Mismo formato que separarMetodosPago (punto de miles, coma decimal) sin depender del locale es-CO del servidor,
+  // que en algunos Node no esta instalado y daria "118,000" (que luego no se reconoce como importe).
+  const formato = (valor) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).formatToParts(valor)
+    .map((parte) => (parte.type === 'group' ? '.' : parte.type === 'decimal' ? ',' : parte.value)).join('');
   const etiqueta = agrupados.length === 1 ? agrupados[0].formaPago : agrupados.map((p) => `${p.formaPago} $${formato(p.monto)}`).join(' + ');
   const relacion = modelo === 'factura' ? 'facturaId' : 'facturaVentaId';
   const anterior = factura.metodoPago;
