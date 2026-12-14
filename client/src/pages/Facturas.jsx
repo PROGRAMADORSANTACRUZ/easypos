@@ -146,14 +146,26 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     })
     .join('');
   // Impuestos discriminados por tipo y tarifa (literal c) art. 617 E.T.).
-  const impuestos = esElectronica && f.detalle?.length ? discriminarImpuestos(f.detalle) : [];
+  // Electronica (art. 11 Res. 165/2023) y factura de venta (literal c) art. 617 E.T.): IVA/INC discriminado por tarifa.
+  const impuestos = f.detalle?.length ? discriminarImpuestos(f.detalle) : [];
   const impuestosHtml = impuestos.length
     ? `<div class="tit-imp">IMPUESTOS</div>
        <table class="imp"><thead><tr><th>Tipo</th><th class="p">Base</th><th class="p">Valor</th></tr></thead><tbody>
        ${impuestos.map((i) => `<tr><td>${esc(i.tarifa > 0 ? `${i.tipo} ${i.tarifa}%` : i.tipo)}</td><td class="p">${money(i.base)}</td><td class="p">${money(i.valor)}</td></tr>`).join('')}
        </tbody></table>`
     : '';
-  const calidadTributaria = esElectronica ? (empresaRecibo?.calidadTributaria || '') : '';
+  // Calidad de retenedor de IVA (literal i) art. 617 E.T.). La del local de Muelle del Rio (otro NIT) no es la de Empresa.
+  const calidadTributaria = esLocalMuelle && !esElectronica
+    ? (EMISOR_VENTA_LOCAL?.calidadTributaria || '')
+    : (empresaRecibo?.calidadTributaria || '');
+  // Literal h) art. 617: nombre y NIT de quien imprime la factura (sistema por computador).
+  const impresorHtml = !esElectronica && (auth.fabricante || auth.software)
+    ? `<hr class="hr" /><div class="legal"><div class="legal-c">
+        <div>Factura impresa por computador</div>
+        ${auth.software ? `<div>Software ${esc(auth.software)}</div>` : ''}
+        ${auth.fabricante ? `<div>Impresor: ${esc(auth.fabricante)}${auth.fabricanteNit ? ` · NIT ${esc(auth.fabricanteNit)}` : ''}</div>` : ''}
+      </div></div>`
+    : '';
   const esDomicilio = f.pedido?.tipo === 'DOMICILIO';
   const propinaEnDetalle = (f.detalle || []).some((linea) => !linea.productoId
     && String(linea.productoNombre || '').trim().toUpperCase() === 'PROPINA');
@@ -298,6 +310,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       ? `<div class="tot"><span>Recibe</span><span>${money(Number(efectivo.recibido))}</span></div>
          <div class="tot"><span>Vuelto</span><span>${money(efectivo.vuelto != null ? Number(efectivo.vuelto) : Math.max(0, Number(efectivo.recibido) - (f.total + (f.propina || 0))))}</span></div>`
       : ''}
+    ${impresorHtml}
     <div class="pie">
       <div class="big">¡Gracias por su compra!</div>
       <div>${esc(nombreEmisor)}</div>
