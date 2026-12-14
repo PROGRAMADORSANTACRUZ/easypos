@@ -9,6 +9,7 @@ import { Icon } from '../icons.jsx';
 import { Logo, overlayCierre } from '../components/ui/index.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
+import CorregirPagosModal from '../components/CorregirPagosModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { formatoDe, estiloPagina, abrirVentanaVacia, escribirEImprimir, registrarEmpresa, logoImpresion, logoSubido } from '../print.js';
 import ImpresoraEquipo from '../components/ImpresoraEquipo.jsx';
@@ -698,16 +699,16 @@ export default function Facturas({ electronica = true }) {
   const [pagosPedidos, setPagosPedidos] = useState({});
   const [formasPagoMaestro, setFormasPagoMaestro] = useState([]);
   const mediosActivos = formasPagoActivas(formasPagoMaestro);
-  const medioPorParte = (indice, formas = mediosActivos) => {
-    const ordenados = [...formas.filter((forma) => forma.esEfectivo), ...formas.filter((forma) => !forma.esEfectivo)];
-    return ordenados[indice % ordenados.length]?.codigo || '';
-  };
+  // Al dividir la cuenta cada parte empieza SIN medio de pago: la cajera debe elegir con que pago cada persona.
+  // (Antes se asignaba EFE, DTF, QR, TRE… en orden y, si no se cambiaba, la factura quedaba con medios falsos.)
+  const medioPorParte = () => '';
   const [dividirCuenta, setDividirCuenta] = useState(false);
   const [modoDivision, setModoDivision] = useState('IGUALES');
   const [cantidadPartes, setCantidadPartes] = useState(2);
   const [emisionDivision, setEmisionDivision] = useState('SEPARADAS');
   const [asignacionesDivision, setAsignacionesDivision] = useState({});
   const [pagosDivision, setPagosDivision] = useState([]);
+  const [corrigiendoPagos, setCorrigiendoPagos] = useState(null);
   const [propinas, setPropinas] = useState({}); // propina por pedidoId (undefined = sugerir 10%)
   const [propinaOn, setPropinaOn] = useState({}); // ¿se cobra propina? por pedidoId (undefined = sí)
   const [cobrando, setCobrando] = useState(null); // pedido en proceso de cobro (abre el modal POS)
@@ -1874,9 +1875,11 @@ export default function Facturas({ electronica = true }) {
                               <span>Parte {indice + 1}</span>
                               <select
                                 value={pago.formaPago}
+                                aria-label={`Medio de pago de la parte ${indice + 1}`}
+                                style={!pago.formaPago ? { borderColor: 'var(--red)' } : undefined}
                                 onChange={(e) => setPagosDivision((anteriores) => anteriores.map((actual, i) => i === indice ? { ...actual, formaPago: e.target.value } : actual))}
                               >
-                                {!mediosActivos.some((medio) => medio.codigo === pago.formaPago) && <option value="">Seleccionar medio activo</option>}
+                                {!mediosActivos.some((medio) => medio.codigo === pago.formaPago) && <option value="">Seleccione el medio…</option>}
                                 {mediosActivos.map((medio) => <option key={medio.codigo} value={medio.codigo}>{medio.nombre}</option>)}
                               </select>
                               <input
@@ -1891,7 +1894,7 @@ export default function Facturas({ electronica = true }) {
                           );
                         })}
                         <div className="total-line"><span>Pagos</span><strong>{money(pagosDivididosTotal)}</strong></div>
-                        <div className="mini">{emisionDivision === 'UNA' ? 'Los pagos deben cubrir el total de la factura.' : 'Cada pago debe cubrir el total de su factura.'}</div>
+                        <div className="mini">{emisionDivision === 'UNA' ? 'Los pagos deben cubrir el total de la factura.' : 'Cada pago debe cubrir el total de su factura.'} Elige el medio con que pagó cada persona.</div>
                       </div>
                       <button
                         className="btn btn-green cobro-btn"
@@ -2204,10 +2207,32 @@ export default function Facturas({ electronica = true }) {
               <button className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} onClick={() => imprimirRecibo(sel, sel._recibido != null && sel._recibido !== '' ? { recibido: sel._recibido } : null, formatoRecibo)}>
                 🖨️ Imprimir
               </button>
+              {!sel.credito && sel.apertura?.estado !== 'CERRADA' && (
+                <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={async () => {
+                  try { setFormasPagoMaestro(await api.get('/formas-pago')); } catch (e) { return notify(e.message, 'err'); }
+                  setCorrigiendoPagos(sel);
+                }}>
+                  Corregir medios de pago
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {corrigiendoPagos && (
+        <CorregirPagosModal
+          factura={corrigiendoPagos}
+          medios={mediosActivos}
+          electronica={electronica}
+          onClose={() => setCorrigiendoPagos(null)}
+          onCorregida={async () => {
+            setCorrigiendoPagos(null);
+            try { setSel({ ...(await api.get(`/facturas/${corrigiendoPagos.id}${electronica ? '' : '?electronica=false'}`)), _recibido: null }); } catch { /* se ve al recargar */ }
+            cargar();
+          }}
+        />
+      )}
 
       {pesando && (
         <div className="modal-overlay" style={{ zIndex: 110, alignItems: 'center' }} {...overlayCierre(cerrarPeso)}>

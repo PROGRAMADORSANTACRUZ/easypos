@@ -10,6 +10,7 @@ import { datosPagoRecibido, validarPagosActivos } from '../pagosFactura.js';
 import { itemsDeInventarioNormal, validarSinSolicitudesMesa00Pendientes } from '../stockMesa00.js';
 import { crearLineaPropina } from '../facturaLineas.js';
 import { recogidaObligatoriaPendiente, MENSAJE_RECOGIDA_OBLIGATORIA } from './aperturas.js';
+import { contrasenaCoincide } from './usuarios.js';
 import { mejorPromocion, valorBrutoLinea } from '../promocionesMotor.js';
 
 const router = Router();
@@ -431,6 +432,71 @@ router.post('/:id/reenviar-siesa', wrap(async (req, res) => {
   const resultado = await intentarEnvioVentaSiesa(modelo, id, { manual: true });
   await auditar({ req, accion: 'EDITAR', entidad: 'factura', entidadId: id, detalle: `Reenvio a Siesa • ${resultado.estado}` });
   res.json(resultado);
+}));
+
+// Corrige los medios de pago de una factura ya emitida (ej. al dividir la cuenta quedaron medios equivocados).
+// Solo con la caja de la factura abierta, con usuario y clave de supervisor, motivo, y el total debe cuadrar.
+// body: { pagos: [{ formaPago, monto }], supervisor: { usuario, password }, motivo }
+router.put('/:id/pagos', wrap(async (req, res) => {
+  const id = String(req.params.id);
+  const { pagos, supervisor = {}, motivo } = req.body || {};
+  const filtro = { id, AND: [filtroCentrosUsuario(req.usuario)] };
+  const campos = { id: true, total: true, propina: true, credito: true, aperturaId: true, metodoPago: true, prefijo: true, numeroFactura: true };
+  let modelo = 'factura';
+  let factura = await prisma.factura.findFirst({ where: filtro, select: campos });
+  if (!factura) { modelo = 'facturaVenta'; factura = await prisma.facturaVenta.findFirst({ where: filtro, select: campos }); }
+  if (!factura) return res.status(404).json({ error: 'Factura no encontrada' });
+  if (factura.credito) return res.status(400).json({ error: 'Las facturas a crédito no tienen medios de pago para corregir' });
+  const textoMotivo = String(motivo || '').trim();
+  if (textoMotivo.length < 5 || textoMotivo.length > 250) return res.status(400).json({ error: 'Escribe el motivo de la corrección' });
+  if (factura.aperturaId) {
+    const apertura = await prisma.aperturaCaja.findUnique({ where: { id: factura.aperturaId }, select: { estado: true } });
+    if (apertura?.estado !== 'ABIERTA') return res.status(409).json({ error: 'La caja de esta factura ya se cerró: los medios de pago no se pueden corregir' });
+  }
+
+  // Autorizacion de supervisor (ADMIN o quien administra usuarios/roles), igual que la apertura del cajon.
+  const nombreSupervisor = String(supervisor.usuario || '').trim();
+  const autoriza = nombreSupervisor && typeof supervisor.password === 'string' ? await prisma.usuario.findFirst({
+    where: { usuario: { equals: nombreSupervisor, mode: 'insensitive' } },
+    select: {
+      id: true, usuario: true, activo: true, passwordHash: true,
+      roles: { select: { rol: { select: { nombre: true, permisos: { select: { permiso: { select: { codigo: true } } } } } } } },
+    },
+  }) : null;
+  const permisosSupervisor = autoriza?.roles.flatMap(({ rol }) => rol.permisos.map(({ permiso }) => permiso.codigo)) || [];
+  const esSupervisor = autoriza?.roles.some(({ rol }) => rol.nombre === 'ADMIN')
+    || permisosSupervisor.includes('usuarios.editar') || permisosSupervisor.includes('roles.editar');
+  if (!autoriza?.activo || !esSupervisor || !contrasenaCoincide(supervisor.password, autoriza.passwordHash)) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    return res.status(401).json({ error: 'Credenciales de supervisor incorrectas' });
+  }
+
+  if (!Array.isArray(pagos) || !pagos.length) return res.status(400).json({ error: 'Registra al menos un medio de pago' });
+  const nuevos = pagos.map((pago) => ({ formaPago: String(pago?.formaPago || '').trim().toUpperCase(), monto: redondear(Number(pago?.monto)) }));
+  const esperado = Math.round(((factura.total || 0) + (factura.propina || 0)) * 100);
+  if (nuevos.some((pago) => !(pago.monto > 0)) || Math.round(nuevos.reduce((suma, pago) => suma + pago.monto, 0) * 100) !== esperado) {
+    return res.status(400).json({ error: `Los pagos deben sumar exactamente ${(esperado / 100).toFixed(2)} (total + propina)` });
+  }
+  // Mismo medio repetido (ej. dos personas pagaron por QR) se agrupa en un solo pago.
+  const agrupados = [...nuevos.reduce((mapa, pago) => mapa.set(pago.formaPago, redondear((mapa.get(pago.formaPago) || 0) + pago.monto)), new Map())]
+    .map(([formaPago, monto]) => ({ formaPago, monto }));
+  if (agrupados.length > 4) return res.status(400).json({ error: 'La factura admite hasta cuatro medios de pago distintos' });
+
+  const formato = (valor) => new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(valor);
+  const etiqueta = agrupados.length === 1 ? agrupados[0].formaPago : agrupados.map((p) => `${p.formaPago} $${formato(p.monto)}`).join(' + ');
+  const relacion = modelo === 'factura' ? 'facturaId' : 'facturaVentaId';
+  const anterior = factura.metodoPago;
+  await prisma.$transaction(async (tx) => {
+    await validarPagosActivos(tx, agrupados);
+    await tx.pago.deleteMany({ where: { [relacion]: id } });
+    for (const pago of agrupados) await tx.pago.create({ data: { [relacion]: id, ...datosPagoRecibido(pago) } });
+    await tx[modelo].update({ where: { id }, data: { metodoPago: etiqueta } });
+  });
+  await auditar({
+    req, accion: 'EDITAR', entidad: 'factura_pagos', entidadId: id,
+    detalle: `${factura.prefijo || ''}${factura.numeroFactura}: ${anterior} → ${etiqueta} · autorizó ${autoriza.usuario} · ${textoMotivo}`.slice(0, 500),
+  });
+  res.json({ id, metodoPago: etiqueta, pagos: agrupados });
 }));
 
 // Divide una cuenta y factura cada parte o registra varios pagos en una sola factura.
