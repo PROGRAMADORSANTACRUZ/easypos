@@ -11,7 +11,7 @@ const VACIO = {
   nit: '', razonSocial: '', nombreComercial: '', direccion: '', telefono: '', correo: '',
   softwareId: '', ambienteDIAN: 'PRUEBAS',
   formatoFactura: 'TICKET_80', formatoFacturaVenta: 'TICKET_80', formatoComanda: 'TICKET_80',
-  formatoCortesia: 'TICKET_80', formatoPrefactura: 'TICKET_80', venderSinInventario: false,
+  formatoCortesia: 'TICKET_80', formatoPrefactura: 'TICKET_80', venderSinInventario: false, calidadTributaria: '',
 };
 
 // Formatos de impresion disponibles por tipo de documento (ancho del ticket/hoja).
@@ -88,6 +88,7 @@ export default function Empresa() {
           formatoCortesia: e.formatoCortesia || 'TICKET_80',
           formatoPrefactura: e.formatoPrefactura || 'TICKET_80',
           venderSinInventario: Boolean(e.venderSinInventario),
+          calidadTributaria: e.calidadTributaria || '',
         });
         setLogoActual(e.logo || null);
         setLogo(undefined);
@@ -150,6 +151,7 @@ export default function Empresa() {
       formatoCortesia: form.formatoCortesia,
       formatoPrefactura: form.formatoPrefactura,
       venderSinInventario: form.venderSinInventario,
+      calidadTributaria: form.calidadTributaria.trim() || null,
       ...(logo !== undefined && { logo }),
       // Campos sensibles: solo se envian si el usuario los tocó.
       ...(certificadoB64 !== undefined && { certificadoDigital: certificadoB64 }),
@@ -215,6 +217,18 @@ export default function Empresa() {
           <div className="field" style={{ gridColumn: '1 / -1' }}>
             <label>Dirección</label>
             <input value={form.direccion} onChange={(e) => set('direccion', e.target.value)} disabled={!puedeEditar} />
+          </div>
+          <div className="field" style={{ gridColumn: '1 / -1' }}>
+            <label>Calidad tributaria (sale en la factura electrónica)</label>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={form.calidadTributaria}
+              onChange={(e) => set('calidadTributaria', e.target.value)}
+              disabled={!puedeEditar}
+              placeholder="Ej. Responsable de IVA · No somos grandes contribuyentes · No somos autorretenedores · Agentes de retención de IVA"
+            />
+            <span className="mini">Exigido por el literal i) del art. 617 E.T.: agente retenedor de IVA, autorretenedor de renta, gran contribuyente y/o régimen SIMPLE, según corresponda.</span>
           </div>
         </div>
 

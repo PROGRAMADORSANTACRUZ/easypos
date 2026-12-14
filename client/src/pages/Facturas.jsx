@@ -23,6 +23,7 @@ import { valorBrutoLinea } from '../promocionesMotor.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
+import { discriminarImpuestos } from '../impuestosFactura.js';
 
 
 // Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
@@ -117,6 +118,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     ? f.detalle.map((linea) => ({
         referencia: linea.productoCodigo || linea.producto?.codigo || '',
         cantidad: linea.cantidad,
+        unidad: linea.unidad || linea.producto?.unidad?.abreviatura || 'U',
         nombre: linea.productoNombre || linea.producto?.nombre || '',
         // El total de la linea ya es neto: se muestra el valor normal y debajo la promocion que lo rebajo.
         total: (linea.total ?? Number(linea.precioUnitario || 0) * Number(linea.cantidad || 0)) + (Number(linea.descuento) || 0),
@@ -126,17 +128,33 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     : (f.pedido?.items || []).map((item) => ({
         referencia: item.producto?.codigo || '',
         cantidad: item.cantidad,
+        unidad: item.producto?.unidad?.abreviatura || 'U',
         nombre: item.producto?.nombre || '',
         total: item.precioUnit * item.cantidad,
-      })))
-    .map((linea) => {
+      })));
+  // Numero de linea, cantidad con su unidad de medida y total de lineas (literal f) art. 617 E.T.).
+  const totalLineas = filas.length;
+  const filasHtml = filas
+    .map((linea, indice) => {
       const nombre = esc(String(linea.nombre).toUpperCase());
       const promo = linea.descuento > 0
         ? `<tr class="promo"><td></td><td class="n" colspan="2">PROMO ${esc(String(linea.promocion || '').toUpperCase())}</td><td class="p">-${money(linea.descuento)}</td></tr>`
         : '';
-      return `<tr><td class="r">${esc(String(linea.referencia))}</td><td class="n">${nombre}</td><td class="c">${linea.cantidad}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
+      const cantidad = `${Number(linea.cantidad || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })}${esElectronica ? ` ${esc(linea.unidad)}` : ''}`;
+      const numero = esElectronica ? `${indice + 1}. ` : '';
+      return `<tr><td class="r">${esc(String(linea.referencia))}</td><td class="n">${numero}${nombre}</td><td class="c">${cantidad}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
     })
     .join('');
+  // Impuestos discriminados por tipo y tarifa (literal c) art. 617 E.T.).
+  const impuestos = esElectronica && f.detalle?.length ? discriminarImpuestos(f.detalle) : [];
+  const impuestosHtml = impuestos.length
+    ? `<div class="tit-imp">IMPUESTOS</div>
+       <table class="imp"><thead><tr><th>Tipo</th><th class="p">Base</th><th class="p">Valor</th></tr></thead><tbody>
+       ${impuestos.map((i) => `<tr><td>${esc(i.tarifa > 0 ? `${i.tipo} ${i.tarifa}%` : i.tipo)}</td><td class="p">${money(i.base)}</td><td class="p">${money(i.valor)}</td></tr>`).join('')}
+       </tbody></table>`
+    : '';
+  const calidadTributaria = esElectronica ? (empresaRecibo?.calidadTributaria || '') : '';
+  const esDomicilio = f.pedido?.tipo === 'DOMICILIO';
   const propinaEnDetalle = (f.detalle || []).some((linea) => !linea.productoId
     && String(linea.productoNombre || '').trim().toUpperCase() === 'PROPINA');
 
@@ -186,10 +204,15 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .tot.grand { font-weight: 900; font-size: 16px; border-top: 1px dashed #000; margin-top: 4px; padding-top: 6px; }
     .pie { text-align: center; margin-top: 10px; font-size: 10px; color: #000; }
     .pie .big { font-size: 12px; font-weight: 700; color: #000; }
+    .calidad { text-align: center; font-size: 9px; margin: 2px 0; line-height: 1.3; }
+    .tit-imp { font-size: 9px; font-weight: 800; margin-top: 4px; }
+    table.imp td { font-size: 10px; padding: 1px 0; }
+    .mini-l { font-size: 10px; }
   </style></head><body>
     ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
     <div class="marca${esElectronica ? '' : ' venta'}">${esc(nombreEmisor)}</div>
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitEmisor)}</div>` : ''}
+    ${calidadTributaria ? `<div class="calidad">${esc(calidadTributaria)}</div>` : ''}
     ${esElectronica ? `
       ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
       ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
@@ -202,7 +225,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     <div class="info">
       <div><b>Caja:</b> ${esc(f.apertura?.caja?.nombre || '1')}</div>
       <div><b>Cajero:</b> ${esc((f.usuario?.nombre || '').toUpperCase())}</div>
-      <div><b>Fecha:</b> ${fechaDia} &nbsp; <b>Hora:</b> ${horaDia}</div>
+      <div><b>${esElectronica ? 'Fecha y hora de generación' : 'Fecha'}:</b> ${fechaDia} ${esElectronica ? '' : '&nbsp; <b>Hora:</b> '}${horaDia}</div>
     </div>
     <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroDian(f))}</div>
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
@@ -211,18 +234,19 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>Condición de Pago:</b> ${esc(condPago)}</div>
       <div><b>Cliente:</b> ${esc(nombreCli)}</div>
       <div><b>Nit/C.C.:</b> ${esc(docCli)}</div>
-      ${cli?.direccion ? `<div><b>Dirección:</b> ${esc(cli.direccion.toUpperCase())}</div>` : ''}
+      ${cli?.direccion ? `<div><b>${esDomicilio ? 'Dirección de entrega' : 'Dirección'}:</b> ${esc(cli.direccion.toUpperCase())}</div>` : ''}
       ${cli?.telefono ? `<div><b>Teléfono:</b> ${esc(cli.telefono)}</div>` : ''}
       ${cli?.email ? `<div><b>Correo:</b> ${esc(cli.email)}</div>` : ''}
     </div>
     <hr class="hr" />
     <table>
       <thead><tr><th class="r">Ref</th><th class="n">Producto</th><th class="c">Cant</th><th class="p">Valor</th></tr></thead>
-      <tbody>${filas}</tbody>
+      <tbody>${filasHtml}</tbody>
     </table>
+    ${esElectronica ? `<div class="mini-l">Total líneas: ${totalLineas}</div>` : ''}
     <hr class="hr" />
     <div class="tot"><span>Subtotal</span><span>${money(f.subtotal)}</span></div>
-    <div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>
+    ${impuestosHtml || `<div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>`}
     <div class="tot grand"><span>TOTAL</span><span>${money(f.total)}</span></div>
     <hr class="hr" />
     <div class="tot fpago"><span>Forma de pago:</span><span>${esc(condPago)}</span></div>
@@ -247,9 +271,12 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       : '')}
     ${esElectronica ? `<hr class="hr" />
     <div class="legal">
+      <div class="legal-tit">REPRESENTACIÓN GRÁFICA DE LA FACTURA ELECTRÓNICA DE VENTA</div>
       <div class="legal-tit">AUTORIZACIÓN NUMERACIÓN DE FACTURACIÓN</div>
       <div>Numero: ${esc(auth.numero)}</div>
+      <div>Prefijo: ${esc(preF)}</div>
       <div>Numeracion: ${esc(auth.estado)}</div>
+      <div>Fecha de autorización: ${esc(auth.vigDesde)}</div>
       <div>Rango: desde ${esc(auth.rangoDesde)} hasta ${esc(auth.rangoHasta)}</div>
       <div>Vigencia: desde ${esc(auth.vigDesde)} hasta ${esc(auth.vigHasta)}${auth.vigMeses ? ` - ${esc(auth.vigMeses)}` : ''}</div>
       <div class="legal-c">
@@ -262,7 +289,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       </div>
       <div class="legal-b">${qrImg ? `<div class="legal-qr">${qrImg}</div>` : ''}</div>
       <div class="legal-b"><b>CUFE:</b>${esc(cufe)}</div>
-      <div class="legal-b"><b>Fecha de aceptación:</b> ${esc(fechaAceptacion)}</div>
+      <div class="legal-b"><b>Fecha y hora de validación DIAN:</b> ${esc(fechaAceptacion)}</div>
       <div class="legal-b"><b>Firma Digital:</b>${esc(firmaDigital)}</div>
     </div>` : ''}
     ${(f.metodoPago && f.metodoPago.includes(' + ')) ? `<div class="tot"><span>Medio de pago:</span><span></span></div>` : ''}

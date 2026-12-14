@@ -1100,6 +1100,8 @@ model Empresa {
   logo                String?  @map("Logo") // data URL del logo para facturas y prefacturas impresas
   // Si es true, los productos con receta se venden aunque no haya inventario (los insumos quedan en negativo).
   venderSinInventario Boolean  @default(false) @map("VenderSinInventario")
+  // Calidad tributaria impresa en la factura electronica (agente retenedor de IVA, autorretenedor, gran contribuyente, SIMPLE).
+  calidadTributaria   String?  @map("CalidadTributaria")
   createdAt           DateTime @default(now()) @map("FechaCreacion")
 
   @@map("Empresa")
