@@ -38,6 +38,10 @@ function numeroVisible(f) {
   return numeroDian(f);
 }
 
+// Factura "aceptada" solo en el ambiente de pruebas de Factus (numero SETP / enlace sandbox): se puede enviar a la DIAN real.
+export const aceptadaEnPruebas = (f) => f?.estadoDIAN === 'ACEPTADA'
+  && (/^SETP/i.test(String(f.numeroFactus || '')) || /sandbox/i.test(String(f.pdfPath || '')));
+
 // Datos del emisor (empresa) para el encabezado del recibo; se llenan al cargar la vista.
 let empresaRecibo = null;
 // Tipo de documento FACTURA activo (parametrizado en Parámetros > Tipos de documentos); da el Número de resolución del bloque legal.
@@ -2106,16 +2110,17 @@ export default function Facturas({ electronica = true }) {
                     <td>{f.pedido?.mesera?.nombre ?? (f.pedido?.cliente || '—')}</td>
                     <td style={{ fontWeight: 700 }}>{money(f.total)}</td>
                     {electronica && <td>
-                      {f.estadoDIAN === 'ACEPTADA' && <span className="badge" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>Aceptada</span>}
-                      {f.estadoDIAN === 'ERROR' && (
+                      {f.estadoDIAN === 'ACEPTADA' && <span className="badge" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>{aceptadaEnPruebas(f) ? 'Aceptada (pruebas)' : 'Aceptada'}</span>}
+                      {(f.estadoDIAN === 'ERROR' || f.estadoDIAN === 'PRUEBA' || aceptadaEnPruebas(f)) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-red"
+                          style={{ marginLeft: f.estadoDIAN === 'ERROR' ? 0 : 6 }}
                           disabled={reenviando === f.id}
                           onClick={(e) => { e.stopPropagation(); reenviarDian(f); }}
-                          title="Reintentar envío a la DIAN"
+                          title="Enviar la factura a la DIAN"
                         >
-                          {reenviando === f.id ? 'Enviando…' : 'Reintentar'}
+                          {reenviando === f.id ? 'Enviando…' : f.estadoDIAN === 'ERROR' ? 'Reintentar' : 'Enviar a DIAN'}
                         </button>
                       )}
                       {f.estadoDIAN === 'PRUEBA' && <span className="badge orange" title="Modo prueba: no se envió a la DIAN">Prueba</span>}
@@ -2168,6 +2173,14 @@ export default function Facturas({ electronica = true }) {
                 )}
                 {sel.estadoDIAN === 'PRUEBA' && (
                   <span className="badge orange">Factura de prueba · no se envió a la DIAN</span>
+                )}
+                {(sel.estadoDIAN === 'PRUEBA' || aceptadaEnPruebas(sel)) && (
+                  <div>
+                    {aceptadaEnPruebas(sel) && <div className="mini" style={{ marginTop: 6 }}>Aceptada solo en el ambiente de pruebas de Factus: no es válida ante la DIAN.</div>}
+                    <button type="button" className="btn btn-sm btn-red" style={{ marginTop: 6 }} disabled={reenviando === sel.id} onClick={() => reenviarDian(sel)}>
+                      {reenviando === sel.id ? 'Enviando…' : 'Enviar a la DIAN'}
+                    </button>
+                  </div>
                 )}
                 {sel.estadoDIAN === 'ERROR' && (
                   <>

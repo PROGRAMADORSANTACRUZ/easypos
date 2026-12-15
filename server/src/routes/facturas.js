@@ -429,6 +429,18 @@ router.get('/:id/devoluciones', wrap(async (req, res) => {
   res.json(devoluciones);
 }));
 
+// Una factura "aceptada" en el ambiente de pruebas de Factus (numero SETP / enlace sandbox) no es valida ante la DIAN.
+export function aceptadaEnPruebas(factura) {
+  return factura?.estadoDIAN === 'ACEPTADA'
+    && (/^SETP/i.test(String(factura.numeroFactus || '')) || /sandbox/i.test(String(factura.pdfPath || '')));
+}
+
+// Se puede (re)enviar a la DIAN si fallo, si quedo en modo prueba, si nunca se reporto o si solo se acepto en pruebas.
+export function puedeReenviarDian(factura) {
+  if (!factura || factura.estadoDIAN === 'NO_APLICA') return false;
+  return factura.estadoDIAN !== 'ACEPTADA' || aceptadaEnPruebas(factura);
+}
+
 // Reintenta el envío a Factus (DIAN) de una factura que quedó con estadoDIAN = 'ERROR' o sin reportar.
 router.post('/:id/reenviar-dian', wrap(async (req, res) => {
   const factura = await prisma.factura.findUnique({
@@ -436,6 +448,9 @@ router.post('/:id/reenviar-dian', wrap(async (req, res) => {
     include: { cliente: true, detalle: { include: { producto: { include: { impuesto: true } } } } },
   });
   if (!factura) return res.status(404).json({ error: 'Factura no encontrada' });
+  if (!puedeReenviarDian(factura)) {
+    return res.status(409).json({ error: 'La factura ya fue aceptada por la DIAN; no se puede enviar de nuevo.' });
+  }
   const facturaFinal = await emitirEnFactus(factura);
   await auditar({ req, accion: 'EDITAR', entidad: 'factura', entidadId: factura.id, detalle: `Reenvio a Factus • ${facturaFinal.estadoDIAN}` });
   res.json(facturaFinal);
