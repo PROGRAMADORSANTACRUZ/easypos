@@ -303,7 +303,14 @@ export async function crearFacturaFactus(factura) {
     if (rangoId && Number.isInteger(consecutivo) && consecutivo > 0) {
       await factusFetch(`/v2/numbering-ranges/${rangoId}/current`, { method: 'PATCH', body: { current: consecutivo } });
     }
-    return enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
+    try {
+      return await enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
+    } catch (error) {
+      // Si la DIAN la rechazo, Factus la deja creada "sin validar" y bloquea los siguientes envios
+      // ("Se encontró una factura pendiente por enviar a la DIAN"): se borra para poder corregir y reintentar.
+      await factusFetch(`/v2/bills/destroy/reference/${encodeURIComponent(referenceCode)}`, { method: 'DELETE' }).catch(() => {});
+      throw error;
+    }
   });
 }
 

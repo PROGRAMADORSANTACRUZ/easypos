@@ -1081,7 +1081,12 @@ export default function Facturas({ electronica = true }) {
         return cargar();
       }
       if (resultado.estadoDIAN === 'ACEPTADA') estado.aceptadas += 1;
-      else estado.errores.push(`${pendiente.prefijo}-${pendiente.numeroFactura}: ${resultado.motivoDian || resultado.error || 'rechazada'}`);
+      else {
+        // Se detiene en la primera que falle: si la siguiente tambien choca (ej. numero ya usado en la DIAN) no tiene sentido seguir.
+        setEnvioMasivo(null);
+        notify(`Enviadas ${estado.aceptadas}. Se detuvo en ${pendiente.prefijo}-${pendiente.numeroFactura}: ${resultado.motivoDian || resultado.error || 'rechazada'}`, 'err');
+        return cargar();
+      }
       setEnvioMasivo({ ...estado });
     }
     setEnvioMasivo(null);
