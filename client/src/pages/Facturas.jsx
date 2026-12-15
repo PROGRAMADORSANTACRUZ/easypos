@@ -42,6 +42,19 @@ function numeroVisible(f) {
 export const aceptadaEnPruebas = (f) => f?.estadoDIAN === 'ACEPTADA'
   && (/^SETP/i.test(String(f.numeroFactus || '')) || /sandbox/i.test(String(f.pdfPath || '')));
 
+// Codigo -> nombre de las formas de pago (para imprimir "EFE - EFECTIVO"); se consulta una vez por sesion.
+let cacheNombresPago = null;
+async function nombresFormasPago() {
+  if (cacheNombresPago) return cacheNombresPago;
+  try {
+    const formas = await api.get('/formas-pago');
+    cacheNombresPago = new Map((formas || []).map((forma) => [String(forma.id || '').toUpperCase(), forma.formaPago || '']));
+    return cacheNombresPago;
+  } catch {
+    return new Map();
+  }
+}
+
 // Datos del emisor (empresa) para el encabezado del recibo; se llenan al cargar la vista.
 let empresaRecibo = null;
 // Tipo de documento FACTURA activo (parametrizado en Parámetros > Tipos de documentos); da el Número de resolución del bloque legal.
@@ -191,26 +204,40 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   // Calidad de retenedor de IVA (literal i) art. 617 E.T.). La del local de Muelle del Rio (otro NIT) no es la de Empresa.
   const calidadTributaria = esLocalMuelle && !esElectronica
     ? (EMISOR_VENTA_LOCAL?.calidadTributaria || '')
-    : (empresaRecibo?.calidadTributaria || '');
+    : (empresaRecibo?.calidadTributaria || CONTACTO_POR_DEFECTO.calidadTributaria || '');
+  // Software propio (Santacruz): "Software propio <nombre>" y debajo el NIT de quien lo desarrolla.
+  const softwareHtml = MARCA.softwarePropioNit
+    ? `<div>Software propio ${esc(auth.software)}</div><div>NIT: ${esc(MARCA.softwarePropioNit)}</div>`
+    : `<div>Software ${esc(auth.software)}</div>
+        ${auth.fabricante ? `<div>Fabricante del Software</div><div>${esc(auth.fabricante)}</div>` : ''}
+        ${auth.fabricanteNit ? `<div>NIT: ${esc(auth.fabricanteNit)}</div>` : ''}`;
   // Literal h) art. 617: nombre y NIT de quien imprime la factura (sistema por computador).
   const impresorHtml = !esElectronica && (auth.fabricante || auth.software)
     ? `<hr class="hr" /><div class="legal"><div class="legal-c">
         <div>Factura impresa por computador</div>
+        ${MARCA.softwarePropioNit ? softwareHtml : `
         ${auth.software ? `<div>Software ${esc(auth.software)}</div>` : ''}
-        ${auth.fabricante ? `<div>Impresor: ${esc(auth.fabricante)}${auth.fabricanteNit ? ` · NIT ${esc(auth.fabricanteNit)}` : ''}</div>` : ''}
+        ${auth.fabricante ? `<div>Impresor: ${esc(auth.fabricante)}${auth.fabricanteNit ? ` · NIT ${esc(auth.fabricanteNit)}` : ''}</div>` : ''}`}
       </div></div>`
     : '';
   const esDomicilio = f.pedido?.tipo === 'DOMICILIO';
   const propinaEnDetalle = (f.detalle || []).some((linea) => !linea.productoId
     && String(linea.productoNombre || '').trim().toUpperCase() === 'PROPINA');
 
+  // Medios de pago con su nombre completo (ej. "EFE - EFECTIVO", "DTF - DATAFONOS TD-TC").
+  const nombresPago = await nombresFormasPago();
+  const nombrePago = (codigo) => {
+    const limpio = String(codigo || '').trim();
+    const nombre = nombresPago.get(limpio.toUpperCase());
+    return nombre && nombre.toUpperCase() !== limpio.toUpperCase() ? `${limpio} - ${nombre}` : limpio;
+  };
   // Forma(s) de pago: solo si es pago mixto se muestra el detalle por linea; la forma de pago simple ya va bajo el TOTAL.
   const pagoHtml = (f.metodoPago || '').includes(' + ')
     ? f.metodoPago.split(' + ').map((part) => {
         const i = part.indexOf('$');
-        const label = (i >= 0 ? part.slice(0, i) : part).trim();
+        const label = nombrePago((i >= 0 ? part.slice(0, i) : part).trim());
         const amount = i >= 0 ? part.slice(i).trim() : '';
-        return `<div class="tot"><span>${label}</span><span>${amount}</span></div>`;
+        return `<div class="tot"><span>${esc(label)}</span><span>${amount}</span></div>`;
       }).join('')
     : '';
 
@@ -223,6 +250,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .marca { text-align: center; font-size: 20px; font-weight: 900; letter-spacing: 2px; margin-top: 0; }
     .marca.venta { font-size: 14px; letter-spacing: 0; overflow-wrap: anywhere; }
     .sub { text-align: center; font-size: 10px; color: #000; margin-bottom: 2px; }
+    .sub.nombre-com { font-size: 12px; font-weight: 900; }
     .hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
     .meta { font-size: 11px; text-align: center; line-height: 1.4; }
     .meta b { font-weight: 700; }
@@ -256,10 +284,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .mini-l { font-size: 10px; }
   </style></head><body>
     ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
-    <div class="marca${encabezadoPropio ? ' venta' : ''}">${esc(tituloEmisor)}</div>
-    ${tituloEmisor !== nombreEmisor ? `<div class="sub">${esc(nombreEmisor)}</div>` : ''}
+    <div class="marca${encabezadoPropio ? ' venta' : ''}">${esc(nombreEmisor)}</div>
+    ${tituloEmisor !== nombreEmisor ? `<div class="sub nombre-com">${esc(tituloEmisor)}</div>` : ''}
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitConDv(nitEmisor))}</div>` : ''}
-    ${calidadTributaria ? `<div class="calidad">${esc(calidadTributaria)}</div>` : ''}
     ${encabezadoPropio ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
       ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
       ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
@@ -272,6 +299,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>${esElectronica ? 'Fecha y hora de generación' : 'Fecha'}:</b> ${fechaDia} ${esElectronica ? '' : '&nbsp; <b>Hora:</b> '}${horaDia}</div>
     </div>
     <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}</div>
+    ${calidadTributaria ? `<div class="doc">${esc(calidadTributaria.toUpperCase())}</div>` : ''}
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
     <div class="info">
       <div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>
@@ -299,7 +327,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     <hr class="hr" />
     <div class="tot fpago"><span>Forma de pago:</span><span>${esc(condPago)}</span></div>
     ${(!f.credito && f.metodoPago && !f.metodoPago.includes(' + '))
-      ? `<div class="tot"><span>Medio de pago:</span><span>${esc(f.metodoPago)}</span></div>`
+      ? `<div class="tot"><span>Medio de pago:</span><span>${esc(nombrePago(f.metodoPago))}</span></div>`
       : ''}
     ${f.propina
       ? `${propinaEnDetalle ? '' : `<div class="tot"><span>Propina</span><span>${money(f.propina)}</span></div>`}
@@ -319,7 +347,6 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       : '')}
     ${esElectronica ? `<hr class="hr" />
     <div class="legal">
-      <div class="legal-tit">REPRESENTACIÓN GRÁFICA DE LA FACTURA ELECTRÓNICA DE VENTA</div>
       <div class="legal-tit">AUTORIZACIÓN NUMERACIÓN DE FACTURACIÓN</div>
       <div>Numero: ${esc(auth.numero)}</div>
       <div>Prefijo: ${esc(preF)}</div>
@@ -329,9 +356,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div>Vigencia: desde ${esc(auth.vigDesde)} hasta ${esc(auth.vigHasta)}${auth.vigMeses ? ` - ${esc(auth.vigMeses)}` : ''}</div>
       <div class="legal-c">
         <div style="text-align:left">Elaborado. ${esc(auth.elaboradoPor)}</div>
-        <div>Software ${esc(auth.software)}</div>
-        ${auth.fabricante ? `<div>Fabricante del Software</div><div>${esc(auth.fabricante)}</div>` : ''}
-        ${auth.fabricanteNit ? `<div>NIT: ${esc(auth.fabricanteNit)}</div>` : ''}
+        ${softwareHtml}
         <div>Proveedor Tecnologico: ${esc(auth.proveedor)}</div>
         <div>NIT: ${esc(auth.proveedorNit)}</div>
       </div>

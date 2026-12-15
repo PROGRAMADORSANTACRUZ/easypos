@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, money } from '../api.js';
 import { Icon } from '../icons.jsx';
-import { useToast } from '../App.jsx';
+import { useAuth, useToast } from '../App.jsx';
 import { abrirVentanaVacia } from '../print.js';
 import { imprimirCierreCaja } from '../tirillaCierre.js';
 
 export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
   const notify = useToast();
+  const { logout } = useAuth();
   const [cuadre, setCuadre] = useState(null);
   const [baseContada, setBaseContada] = useState('');
   const [contados, setContados] = useState({});
@@ -100,9 +101,11 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
         observacion: obs.trim() || null,
         ...(cruces.length && { cruces, supervisor }),
       });
-      notify('Caja cerrada');
+      notify('Caja cerrada. Se cerrará la sesión para que ingrese el siguiente cajero.');
       imprimirCierreCaja(apertura.id, ventana)
-        .catch((err) => notify(`La caja se cerró, pero no se pudo imprimir la tirilla: ${err.message}`, 'err'));
+        .catch((err) => notify(`La caja se cerró, pero no se pudo imprimir la tirilla: ${err.message}`, 'err'))
+        // Unos segundos para que la tirilla alcance a salir antes de cerrar la sesión.
+        .finally(() => setTimeout(() => logout(), 3000));
       onCerrada?.();
     } catch (err) {
       ventana?.close();

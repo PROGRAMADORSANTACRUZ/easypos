@@ -63,6 +63,12 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     ${seccion('Formas de pago')}
     ${r.formasPago.length ? r.formasPago.map((p) => `${linea(esc(p.nombre), money(p.monto))}${p.propina > 0 ? linea('&nbsp;&nbsp;propina incluida', money(p.propina), 'mini') : ''}`).join('') : '<div class="vacio">Sin pagos registrados.</div>'}
 
+    ${seccion('Propinas')}
+    ${r.totalPropinas > 0
+      ? `${r.formasPago.filter((p) => p.propina > 0).map((p) => linea(esc(p.nombre), money(p.propina), 'mini')).join('')}
+         ${linea('Total propinas', money(r.totalPropinas))}`
+      : '<div class="vacio">Sin propinas.</div>'}
+
     ${seccion('Devoluciones')}
     ${r.devoluciones.cantidad
       ? `${r.devoluciones.lista.map((d) => linea(`${esc(d.documento)} (fact. ${esc(d.factura)})`, `-${money(d.total)}`, 'mini')).join('')}

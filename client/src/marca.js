@@ -19,6 +19,8 @@ export const MARCA = ES_GENERICO
       nombreMayusculas: 'ASADOS SANTACRUZ',
       titulo: 'Asados Santacruz · POS',
       software: 'SANTACRUZ POS',
+      // Software propio: en la factura sale "Software propio" con el NIT de quien lo desarrolla.
+      softwarePropioNit: '900326452',
       logoRecibo: LOGO_RECIBO,
       siesa: true,
     };
@@ -35,8 +37,8 @@ export const EMISOR_VENTA_LOCAL = ES_GENERICO
 // Datos de contacto por defecto del encabezado de la factura electrónica (solo Santacruz).
 // nombreComercial: nombre grande de la tirilla; la razón social y el NIT de la compañía van debajo (exigidos por la DIAN).
 export const CONTACTO_POR_DEFECTO = ES_GENERICO
-  ? { direccion: '', ciudad: '', telefono: '', nombreComercial: '' }
-  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO S.A.S' };
+  ? { direccion: '', ciudad: '', telefono: '', nombreComercial: '', calidadTributaria: '' }
+  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO S.A.S', calidadTributaria: 'RESPONSABLE DE IVA' };
 
 // NIT con dígito de verificación DIAN ("900326452 - 0"); si ya trae el dígito se deja como está.
 export function nitConDv(nit) {

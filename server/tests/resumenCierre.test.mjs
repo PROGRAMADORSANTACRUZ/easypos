@@ -44,6 +44,12 @@ test('el resumen del cierre separa contado y credito, suma descuentos y ordena l
   for (const texto of ['CIERRE DE CAJA N.º 000007', 'ANA PÉREZ', 'A crédito (1)', 'QR Bancolombia', 'DV-3', 'PAN', 'Faltante']) {
     assert.ok(html.includes(texto), `falta "${texto}" en la tirilla`);
   }
+
+  const conPropinas = htmlTirillaCierre({
+    ...r, totalPropinas: 6000,
+    formasPago: [{ metodo: 'EFE', nombre: 'Efectivo', monto: 55000, propina: 5000 }, { metodo: 'QR', nombre: 'QR Bancolombia', monto: 16000, propina: 1000 }],
+  });
+  assert.ok(conPropinas.includes('Total propinas'), 'falta el total de propinas en la tirilla');
 });
 
 test('lista las facturas pagadas con un medio, con lo pagado en ese medio y su parte de propina', () => {
