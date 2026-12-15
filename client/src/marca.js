@@ -36,7 +36,7 @@ export const EMISOR_VENTA_LOCAL = ES_GENERICO
 // nombreComercial: nombre grande de la tirilla; la razón social y el NIT de la compañía van debajo (exigidos por la DIAN).
 export const CONTACTO_POR_DEFECTO = ES_GENERICO
   ? { direccion: '', ciudad: '', telefono: '', nombreComercial: '' }
-  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO' };
+  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO S.A.S' };
 
 // NIT con dígito de verificación DIAN ("900326452 - 0"); si ya trae el dígito se deja como está.
 export function nitConDv(nit) {
