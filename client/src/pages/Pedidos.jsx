@@ -82,13 +82,14 @@ function ClienteBuscador({ clientes, onPick }) {
   );
 }
 
+// Por defecto el domicilio sale a Consumidor Final (control); se cambia eligiendo o digitando otro cliente.
 const CLIENTE_VACIO = {
   tipoId: 'CC',
   tipoPersona: 'NATURAL',
-  documento: '',
-  primerNombre: '',
+  documento: '222222222222',
+  primerNombre: 'CONSUMIDOR',
   segundoNombre: '',
-  primerApellido: '',
+  primerApellido: 'FINAL',
   segundoApellido: '',
   direccion: '',
   barrio: '',
@@ -554,8 +555,14 @@ export default function Pedidos() {
               <div className="field">
                 <label>Cliente registrado</label>
                 <ClienteBuscador clientes={clientes} onPick={elegirCliente} />
-                <span className="mini">Si ya pediste antes, búscate aquí y se autocompletan tus datos.</span>
+                <span className="mini">Por defecto sale a <b>Consumidor Final</b>. Si el cliente pide factura a su nombre, búscalo aquí o digita sus datos.</span>
               </div>
+            )}
+            {cliente.documento !== '222222222222' && (
+              <button type="button" className="btn btn-sm" style={{ marginBottom: 8 }}
+                onClick={() => setCliente((c) => ({ ...CLIENTE_VACIO, direccion: c.direccion, barrio: c.barrio, telefono: c.telefono }))}>
+                Volver a Consumidor Final
+              </button>
             )}
 
             <div className="grid grid-2" style={{ gap: 12 }}>

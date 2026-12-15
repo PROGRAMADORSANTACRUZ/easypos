@@ -170,7 +170,7 @@ export default function Repartidor() {
                     <span className={`badge estado-${p.estadoEntrega}`}>{ETIQUETA[p.estadoEntrega]}</span>
                   </div>
                   <div className="mini">
-                    {p.clienteRel?.direccion || 'Sin dirección'} · {money(totalPedido(p))}
+                    {p.direccionEntrega || p.clienteRel?.direccion || 'Sin dirección'} · {money(totalPedido(p))}
                     {p.latDestino != null ? ' · 📍 con ubicación' : ''}
                   </div>
                 </button>
@@ -188,8 +188,10 @@ export default function Repartidor() {
               <h3 style={{ marginTop: 0 }}>Pedido #{sel.id}</h3>
               <div className="mini" style={{ marginBottom: 8 }}>
                 <div><strong>{sel.cliente || 'Cliente'}</strong></div>
-                {sel.clienteRel?.telefono && <div><Icon name="clientes" size={13} /> {sel.clienteRel.telefono}</div>}
-                {sel.clienteRel?.direccion && <div><Icon name="mapa" size={13} /> {sel.clienteRel.direccion}{sel.clienteRel.barrio ? `, ${sel.clienteRel.barrio}` : ''}</div>}
+                {(sel.telefonoEntrega || sel.clienteRel?.telefono) && <div><Icon name="clientes" size={13} /> {sel.telefonoEntrega || sel.clienteRel.telefono}</div>}
+                {sel.direccionEntrega
+                  ? <div><Icon name="mapa" size={13} /> {sel.direccionEntrega}{sel.barrioEntrega ? `, ${sel.barrioEntrega}` : ''}</div>
+                  : sel.clienteRel?.direccion && <div><Icon name="mapa" size={13} /> {sel.clienteRel.direccion}{sel.clienteRel.barrio ? `, ${sel.clienteRel.barrio}` : ''}</div>}
                 <div>Pago: {sel.metodoPago || '—'}</div>
               </div>
 

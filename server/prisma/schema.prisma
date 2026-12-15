@@ -629,6 +629,10 @@ model Pedido {
   clienteRel Cliente?    @relation(fields: [clienteId], references: [id])
   tipo      String       @default("MESA") // MESA | DOMICILIO (pedido en linea del cliente)
   metodoPago String?     // forma de pago elegida por el cliente en pedidos en linea
+  // Datos de entrega del domicilio (del pedido, no del cliente: Consumidor Final es compartido).
+  direccionEntrega String?
+  barrioEntrega    String?
+  telefonoEntrega  String? @db.VarChar(50)
   estado    String       @default("ABIERTO") // ABIERTO | FACTURADO | CANCELADO
   inventarioDescontado Boolean @default(false) @map("InventarioDescontado")
   editado   Boolean      @default(false)

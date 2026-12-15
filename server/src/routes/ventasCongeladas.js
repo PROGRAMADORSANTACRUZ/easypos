@@ -5,8 +5,9 @@ import { permisoModuloFacturacion } from '../middleware/auth.js';
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-// tipo VENTA: factura directa congelada (permiso de facturacion). tipo DOMICILIO: domicilio a medio tomar
-// (permiso domicilios.crear); guarda ademas los datos del cliente, forma de pago, observaciones y ubicacion.
+// tipo VENTA: factura directa congelada (permiso de facturacion); datos guarda los pagos cargados (cualquier medio),
+// lo recibido, la propina y la sucursal. tipo DOMICILIO: domicilio a medio tomar (permiso domicilios.crear); datos
+// guarda el cliente, forma de pago, observaciones y ubicacion.
 const tipoDe = (req) => (String((req.method === 'POST' ? req.body?.tipo : req.query.tipo) || '').toUpperCase() === 'DOMICILIO' ? 'DOMICILIO' : 'VENTA');
 
 router.use((req, res, next) => {
@@ -41,7 +42,7 @@ router.post('/', wrap(async (req, res) => {
     return res.status(400).json({ error: 'Los productos de la venta no son válidos' });
   }
   if (datos != null && (typeof datos !== 'object' || Array.isArray(datos) || JSON.stringify(datos).length > 20000)) {
-    return res.status(400).json({ error: 'Los datos del domicilio no son válidos' });
+    return res.status(400).json({ error: 'Los datos de la venta congelada no son válidos' });
   }
 
   const venta = await prisma.ventaCongelada.create({
@@ -52,7 +53,7 @@ router.post('/', wrap(async (req, res) => {
       cliente: typeof cliente === 'string' ? cliente.slice(0, 250) : null,
       pago: typeof pago === 'string' && pago ? pago.slice(0, 50) : 'EFECTIVO',
       items,
-      ...(tipo === 'DOMICILIO' && datos && { datos }),
+      ...(datos && { datos }),
     },
     select: campos,
   });

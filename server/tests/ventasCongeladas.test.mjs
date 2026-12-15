@@ -64,3 +64,12 @@ test('congela domicilios con sus datos, separados de las ventas de caja, con per
   assert.equal((await pedir('DELETE', `/${creado.body.id}?tipo=DOMICILIO`, null, 'domicilios.crear')).status, 204);
   assert.equal(filas.length, 1);
 });
+
+test('congela la factura directa con todos sus pagos (cualquier medio), propina y sucursal', async (t) => {
+  const { pedir } = await entorno(t);
+  const datos = { pagos: { recibe: '', pagos: [{ formaPago: 'QR', monto: 30000 }, { formaPago: 'DTF', monto: 20000 }] }, propina: '5000', sinPropina: false, sucursal: 's1' };
+  const creada = await pedir('POST', '/', { electronica: true, cliente: 'c1', pago: 'QR', items: [{ producto: { id: 'p1' }, cantidad: 1 }], datos }, 'facturas.crear');
+  assert.equal(creada.status, 201);
+  const lista = await pedir('GET', '/', null, 'facturas.ver');
+  assert.deepEqual(lista.body[0].datos, datos);
+});

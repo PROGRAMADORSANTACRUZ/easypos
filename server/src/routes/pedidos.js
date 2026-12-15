@@ -32,6 +32,8 @@ const exigirResponsable = wrap(async (req, res, next) => {
 
 // Estados posibles del seguimiento de entrega a domicilio (en orden)
 const ESTADOS_ENTREGA = ['RECIBIDO', 'EN_PREPARACION', 'EN_CAMINO', 'ENTREGADO', 'CANCELADO'];
+// Documentos del consumidor final (DIAN): un solo cliente compartido.
+const DOCUMENTOS_CONSUMIDOR_FINAL = new Set(['222222222222', '222222222']);
 
 const aNumero = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -473,7 +475,11 @@ router.post('/online', exigirPermiso('domicilios.crear'), wrap(async (req, res) 
       barrio: limpiar(cliente.barrio),
       ciudad: limpiar(cliente.ciudad),
     };
-    if (documento) {
+    if (documento && DOCUMENTOS_CONSUMIDOR_FINAL.has(documento)) {
+      // Consumidor Final es un solo cliente para todos: no se le pisan los datos con los de este domicilio.
+      clienteRow = await tx.cliente.findUnique({ where: { documento } })
+        || await tx.cliente.create({ data: { nombre: 'CONSUMIDOR FINAL', nombres: 'CONSUMIDOR', apellidos: 'FINAL', documento } });
+    } else if (documento) {
       const existente = await tx.cliente.findUnique({ where: { documento } });
       clienteRow = existente
         ? await tx.cliente.update({ where: { id: existente.id }, data: datosCliente })
@@ -489,6 +495,9 @@ router.post('/online', exigirPermiso('domicilios.crear'), wrap(async (req, res) 
         metodoPago: limpiar(metodoPago),
         cliente: nombreCompleto,
         clienteId: clienteRow.id,
+        direccionEntrega: limpiar(cliente.direccion),
+        barrioEntrega: limpiar(cliente.barrio),
+        telefonoEntrega: limpiar(cliente.telefono)?.slice(0, 50) ?? null,
         estadoEntrega: 'RECIBIDO',
         observaciones: puedeGuardarObservaciones ? limpiar(observaciones)?.slice(0, 1000) ?? null : null,
         latDestino: aNumero(latDestino),
@@ -541,7 +550,7 @@ router.get('/:id/seguimiento', wrap(async (req, res) => {
     estadoEntrega: pedido.estadoEntrega,
     repartidor: pedido.repartidor,
     cliente: pedido.cliente,
-    direccion: pedido.clienteRel?.direccion || null,
+    direccion: pedido.direccionEntrega || pedido.clienteRel?.direccion || null,
     metodoPago: medio?.formaPago || pedido.metodoPago,
     latDestino: pedido.latDestino,
     lngDestino: pedido.lngDestino,

@@ -247,7 +247,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>Condición de Pago:</b> ${esc(condPago)}</div>
       <div><b>Cliente:</b> ${esc(nombreCli)}</div>
       <div><b>Nit/C.C.:</b> ${esc(docCli)}</div>
-      ${cli?.direccion ? `<div><b>${esDomicilio ? 'Dirección de entrega' : 'Dirección'}:</b> ${esc(cli.direccion.toUpperCase())}</div>` : ''}
+      ${esDomicilio && f.pedido?.direccionEntrega
+        ? `<div><b>Dirección de entrega:</b> ${esc(`${f.pedido.direccionEntrega}${f.pedido.barrioEntrega ? `, ${f.pedido.barrioEntrega}` : ''}`.toUpperCase())}</div>`
+        : cli?.direccion ? `<div><b>${esDomicilio ? 'Dirección de entrega' : 'Dirección'}:</b> ${esc(cli.direccion.toUpperCase())}</div>` : ''}
       ${cli?.telefono ? `<div><b>Teléfono:</b> ${esc(cli.telefono)}</div>` : ''}
       ${cli?.email ? `<div><b>Correo:</b> ${esc(cli.email)}</div>` : ''}
     </div>
@@ -1373,7 +1375,14 @@ export default function Facturas({ electronica = true }) {
   const congelarDirecta = async () => {
     if (carrito.length === 0) return notify('Agrega al menos un producto', 'err');
     try {
-      const nueva = await api.post('/ventas-congeladas', { electronica, cliente, pago: pagosDirecta.pagos[0]?.formaPago || 'EFECTIVO', items: carrito });
+      const nueva = await api.post('/ventas-congeladas', {
+        electronica,
+        cliente,
+        pago: pagosDirecta.pagos[0]?.formaPago || 'EFECTIVO',
+        items: carrito,
+        // Todos los pagos cargados (cualquier medio y valor), lo recibido, la propina y la sucursal del cliente.
+        datos: { pagos: pagosDirecta, propina: propinaDirecta, sinPropina: sinPropinaDirecta, sucursal: sucursalDirecta || '' },
+      });
       setCongeladas((actuales) => [nueva, ...actuales]);
       setDirectaAbierta(false);
       notify('Venta congelada');
@@ -1386,10 +1395,13 @@ export default function Facturas({ electronica = true }) {
     try {
       setFormasPagoMaestro(await api.get('/formas-pago'));
       await api.del(`/ventas-congeladas/${c.id}?electronica=${electronica}`);
+      const datos = c.datos || {};
       setCarrito(c.items);
       setCliente(c.cliente || idDefault);
-      setPagosDirecta({ recibe: '', pagos: [] });
-      setSinPropinaDirecta(true);
+      setPagosDirecta(datos.pagos && Array.isArray(datos.pagos.pagos) ? { recibe: datos.pagos.recibe ?? '', pagos: datos.pagos.pagos } : { recibe: '', pagos: [] });
+      setPropinaDirecta(datos.propina ?? '');
+      setSinPropinaDirecta(datos.sinPropina ?? true);
+      setSucursalDirecta(datos.sucursal || '');
       setCongeladas((actuales) => actuales.filter((x) => x.id !== c.id));
       setDirectaAbierta(true);
     } catch (e) {
@@ -1582,6 +1594,11 @@ export default function Facturas({ electronica = true }) {
                     <span className="badge blue">{money(total)}</span>
                   </div>
                   <div className="mini" style={{ margin: '4px 0 8px' }}>{fecha(c.createdAt)}</div>
+                  {c.datos?.pagos?.pagos?.length > 0 && (
+                    <div className="mini" style={{ marginBottom: 6 }}>
+                      Pagos: {c.datos.pagos.pagos.map((p) => `${mediosActivos.find((m) => m.codigo === p.formaPago)?.nombre || p.formaPago} ${money(Number(p.monto) || 0)}`).join(' + ')}
+                    </div>
+                  )}
                   <div style={{ marginBottom: 10 }}>
                     {c.items.map((it) => (
                       <div key={it.producto.id} className="mini" style={{ textTransform: 'uppercase' }}>
@@ -1642,8 +1659,10 @@ export default function Facturas({ electronica = true }) {
                   <div className="fc-sec-title">Cliente</div>
                   <div className="fc-cli">{nombreCli}</div>
                   <div className="mini">CC/NIT: {cedulaCli || '—'}</div>
-                  {esDomi && (p.clienteRel?.telefono || p.clienteRel?.direccion) && (
-                    <div className="mini">{[p.clienteRel?.telefono, p.clienteRel?.direccion, p.clienteRel?.barrio].filter(Boolean).join(' · ')}</div>
+                  {esDomi && (p.telefonoEntrega || p.direccionEntrega || p.clienteRel?.telefono || p.clienteRel?.direccion) && (
+                    <div className="mini">{(p.direccionEntrega || p.telefonoEntrega
+                      ? [p.telefonoEntrega, p.direccionEntrega, p.barrioEntrega]
+                      : [p.clienteRel?.telefono, p.clienteRel?.direccion, p.clienteRel?.barrio]).filter(Boolean).join(' · ')}</div>
                   )}
                 </div>
 
