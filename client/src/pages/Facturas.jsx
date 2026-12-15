@@ -108,9 +108,11 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     ? empresaRecibo?.nombreComercial || empresaRecibo?.razonSocial || MARCA.nombre
     : EMISOR_VENTA_LOCAL.nombre);
   const nitEmisor = compania?.nit || (esElectronica || !EMISOR_VENTA_LOCAL ? empresaRecibo?.nit || '' : EMISOR_VENTA_LOCAL.nit);
-  // Nombre grande de la factura electronica (ej. ASADOS SANTACRUZ MALAMBO); la razon social va debajo.
-  const tituloEmisor = esElectronica && CONTACTO_POR_DEFECTO.nombreComercial ? CONTACTO_POR_DEFECTO.nombreComercial : nombreEmisor;
+  // Nombre grande de la factura (ej. ASADOS SANTACRUZ MALAMBO S.A.S); la razon social va debajo.
+  // El local de Muelle del Rio es otro contribuyente: conserva su propio encabezado.
   const esLocalMuelle = Boolean(EMISOR_VENTA_LOCAL) && (!compania || String(compania.nit || '').startsWith(EMISOR_VENTA_LOCAL.nit));
+  const encabezadoPropio = !esElectronica && esLocalMuelle;
+  const tituloEmisor = !encabezadoPropio && CONTACTO_POR_DEFECTO.nombreComercial ? CONTACTO_POR_DEFECTO.nombreComercial : nombreEmisor;
   const lineaSub = (texto, prefijo = '') => (texto ? `<div class="sub">${prefijo}${esc(texto)}</div>` : '');
   // La factura de venta (no electrónica) solo lleva logo si se subió uno en Empresa.
   const logo = esElectronica ? await logoImpresion() : await logoSubido();
@@ -154,8 +156,8 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       const promo = linea.descuento > 0
         ? `<tr class="promo"><td></td><td class="n" colspan="2">PROMO ${esc(String(linea.promocion || '').toUpperCase())}</td><td class="p">-${money(linea.descuento)}</td></tr>`
         : '';
-      const cantidad = `${Number(linea.cantidad || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })}${esElectronica ? ` ${esc(linea.unidad)}` : ''}`;
-      const numero = esElectronica ? `${indice + 1}. ` : '';
+      const cantidad = `${Number(linea.cantidad || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 })} ${esc(linea.unidad)}`;
+      const numero = `${indice + 1}. `;
       return `<tr><td class="r">${esc(String(linea.referencia))}</td><td class="n">${numero}${nombre}</td><td class="c">${cantidad}</td><td class="p">${money(linea.total)}</td></tr>${promo}`;
     })
     .join('');
@@ -244,17 +246,14 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .mini-l { font-size: 10px; }
   </style></head><body>
     ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
-    <div class="marca${esElectronica ? '' : ' venta'}">${esc(tituloEmisor)}</div>
+    <div class="marca${encabezadoPropio ? ' venta' : ''}">${esc(tituloEmisor)}</div>
     ${tituloEmisor !== nombreEmisor ? `<div class="sub">${esc(nombreEmisor)}</div>` : ''}
-    ${nitEmisor ? `<div class="sub">NIT ${esc(esElectronica ? nitConDv(nitEmisor) : nitEmisor)}</div>` : ''}
+    ${nitEmisor ? `<div class="sub">NIT ${esc(nitConDv(nitEmisor))}</div>` : ''}
     ${calidadTributaria ? `<div class="calidad">${esc(calidadTributaria)}</div>` : ''}
-    ${esElectronica ? `
+    ${encabezadoPropio ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
       ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
       ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
       ${lineaSub(empresaRecibo?.telefono || CONTACTO_POR_DEFECTO.telefono, 'Cel ')}
-    ` : esLocalMuelle ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
-      ${lineaSub(empresaRecibo?.direccion)}
-      ${lineaSub(empresaRecibo?.telefono, 'Cel ')}
     `}
     <hr class="hr" />
     <div class="info">
@@ -280,7 +279,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <thead><tr><th class="r">Ref</th><th class="n">Producto</th><th class="c">Cant</th><th class="p">Valor</th></tr></thead>
       <tbody>${filasHtml}</tbody>
     </table>
-    ${esElectronica ? `<div class="mini-l">Total líneas: ${totalLineas}</div>` : ''}
+    <div class="mini-l">Total líneas: ${totalLineas}</div>
     <hr class="hr" />
     <div class="tot"><span>Subtotal</span><span>${money(f.subtotal)}</span></div>
     ${impuestosHtml || `<div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>`}
