@@ -2179,7 +2179,7 @@ export default function Facturas({ electronica = true }) {
                     <td style={{ fontWeight: 700 }}>{money(f.total)}</td>
                     {electronica && <td>
                       {f.estadoDIAN === 'ACEPTADA' && <span className="badge" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>{aceptadaEnPruebas(f) ? 'Aceptada (pruebas)' : 'Aceptada'}</span>}
-                      {(f.estadoDIAN === 'ERROR' || f.estadoDIAN === 'PRUEBA' || aceptadaEnPruebas(f)) && (
+                      {(f.estadoDIAN === 'ERROR' || f.estadoDIAN === 'PRUEBA' || f.estadoDIAN === 'PENDIENTE' || aceptadaEnPruebas(f)) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-red"
@@ -2192,6 +2192,7 @@ export default function Facturas({ electronica = true }) {
                         </button>
                       )}
                       {f.estadoDIAN === 'PRUEBA' && <span className="badge orange" title="Modo prueba: no se envió a la DIAN">Prueba</span>}
+                      {f.estadoDIAN === 'PENDIENTE' && <span className="badge orange" title="Pendiente por enviar a la DIAN">Pendiente</span>}
                       {!f.estadoDIAN && <span className="mini" style={{ color: 'var(--muted)' }}>—</span>}
                     </td>}
                     <td className="mini">{new Date(f.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</td>
@@ -2242,7 +2243,10 @@ export default function Facturas({ electronica = true }) {
                 {sel.estadoDIAN === 'PRUEBA' && (
                   <span className="badge orange">Factura de prueba · no se envió a la DIAN</span>
                 )}
-                {(sel.estadoDIAN === 'PRUEBA' || aceptadaEnPruebas(sel)) && (
+                {sel.estadoDIAN === 'PENDIENTE' && (
+                  <span className="badge orange">Pendiente por enviar a la DIAN</span>
+                )}
+                {(sel.estadoDIAN === 'PRUEBA' || sel.estadoDIAN === 'PENDIENTE' || aceptadaEnPruebas(sel)) && (
                   <div>
                     {aceptadaEnPruebas(sel) && <div className="mini" style={{ marginTop: 6 }}>Aceptada solo en el ambiente de pruebas de Factus: no es válida ante la DIAN.</div>}
                     <button type="button" className="btn btn-sm btn-red" style={{ marginTop: 6 }} disabled={reenviando === sel.id} onClick={() => reenviarDian(sel)}>
