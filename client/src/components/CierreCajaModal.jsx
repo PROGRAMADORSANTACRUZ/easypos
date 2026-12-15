@@ -190,10 +190,10 @@ export default function CierreCajaModal({ apertura, onClose, onCerrada }) {
 
             <hr style={{ borderTop: '1px dashed var(--border)', margin: '10px 0' }} />
             <div className="row between" style={{ fontSize: 16 }}>
-              <span>Esperado en efectivo</span><b>{money(r2(cuadre.valorEsperado + ajusteEfectivo))}</b>
+              <span>Efectivo esperado (sin base)</span><b>{money(r2(cuadre.valorEsperado - cuadre.valorInicial - cuadre.totalIngresos + ajusteEfectivo))}</b>
             </div>
             {ajusteEfectivo !== 0 && <p className="mini" style={{ marginTop: 2 }}>Incluye cruce entre medios: {ajusteEfectivo > 0 ? '+' : ''}{money(ajusteEfectivo)}.</p>}
-            <p className="mini" style={{ marginTop: 4 }}>Base + efectivo recibido ({money(cuadre.totalEfectivo)}) + ingresos - egresos{cuadre.totalRecogidas > 0 ? ` - recogidas (${money(cuadre.totalRecogidas)})` : ''}.</p>
+            <p className="mini" style={{ marginTop: 4 }}>Efectivo recibido con propinas ({money(cuadre.totalEfectivo)}) - egresos{cuadre.totalRecogidas > 0 ? ` - recogidas (${money(cuadre.totalRecogidas)})` : ''}. La base ({money(cuadre.valorInicial + cuadre.totalIngresos)}) se cuenta aparte.</p>
             {cuadre.totalPropinas > 0 && (
               <div style={{ margin: '10px 0', padding: '8px 10px', background: 'var(--panel-2)', borderRadius: 8 }}>
                 <div className="mini" style={{ marginBottom: 4 }}>Propinas por medio de pago (incluidas en lo esperado de cada medio)</div>
