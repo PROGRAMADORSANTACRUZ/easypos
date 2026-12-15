@@ -33,6 +33,18 @@ export const EMISOR_VENTA_LOCAL = ES_GENERICO
     };
 
 // Datos de contacto por defecto del encabezado de la factura electrónica (solo Santacruz).
+// nombreComercial: nombre grande de la tirilla; la razón social y el NIT de la compañía van debajo (exigidos por la DIAN).
 export const CONTACTO_POR_DEFECTO = ES_GENERICO
-  ? { direccion: '', ciudad: '', telefono: '' }
-  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3005682955' };
+  ? { direccion: '', ciudad: '', telefono: '', nombreComercial: '' }
+  : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO' };
+
+// NIT con dígito de verificación DIAN ("900326452 - 0"); si ya trae el dígito se deja como está.
+export function nitConDv(nit) {
+  const texto = String(nit || '').trim();
+  if (!texto || texto.includes('-')) return texto;
+  const digitos = texto.replace(/\D/g, '');
+  if (!digitos) return texto;
+  const primos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71];
+  const suma = digitos.split('').reverse().reduce((acumulado, digito, i) => acumulado + Number(digito) * primos[i], 0) % 11;
+  return `${digitos} - ${suma > 1 ? 11 - suma : suma}`;
+}

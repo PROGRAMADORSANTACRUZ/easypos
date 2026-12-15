@@ -21,7 +21,7 @@ import { calcularPropinaSugerida, calcularTotalesPedido } from '../totalesPedido
 import { PanelBascula, useBascula } from '../components/Bascula.jsx';
 import { cantidadDesdePeso, esProductoPesable } from '../bascula.js';
 import { valorBrutoLinea } from '../promocionesMotor.js';
-import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO } from '../marca.js';
+import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, nitConDv } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
 import { discriminarImpuestos } from '../impuestosFactura.js';
@@ -101,6 +101,8 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     ? empresaRecibo?.nombreComercial || empresaRecibo?.razonSocial || MARCA.nombre
     : EMISOR_VENTA_LOCAL.nombre);
   const nitEmisor = compania?.nit || (esElectronica || !EMISOR_VENTA_LOCAL ? empresaRecibo?.nit || '' : EMISOR_VENTA_LOCAL.nit);
+  // Nombre grande de la factura electronica (ej. ASADOS SANTACRUZ MALAMBO); la razon social va debajo.
+  const tituloEmisor = esElectronica && CONTACTO_POR_DEFECTO.nombreComercial ? CONTACTO_POR_DEFECTO.nombreComercial : nombreEmisor;
   const esLocalMuelle = Boolean(EMISOR_VENTA_LOCAL) && (!compania || String(compania.nit || '').startsWith(EMISOR_VENTA_LOCAL.nit));
   const lineaSub = (texto, prefijo = '') => (texto ? `<div class="sub">${prefijo}${esc(texto)}</div>` : '');
   // La factura de venta (no electrónica) solo lleva logo si se subió uno en Empresa.
@@ -223,8 +225,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     .mini-l { font-size: 10px; }
   </style></head><body>
     ${logo ? `<img class="logo" src="${logo}" alt="Logo">` : ''}
-    <div class="marca${esElectronica ? '' : ' venta'}">${esc(nombreEmisor)}</div>
-    ${nitEmisor ? `<div class="sub">NIT ${esc(nitEmisor)}</div>` : ''}
+    <div class="marca${esElectronica ? '' : ' venta'}">${esc(tituloEmisor)}</div>
+    ${tituloEmisor !== nombreEmisor ? `<div class="sub">${esc(nombreEmisor)}</div>` : ''}
+    ${nitEmisor ? `<div class="sub">NIT ${esc(esElectronica ? nitConDv(nitEmisor) : nitEmisor)}</div>` : ''}
     ${calidadTributaria ? `<div class="calidad">${esc(calidadTributaria)}</div>` : ''}
     ${esElectronica ? `
       ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
