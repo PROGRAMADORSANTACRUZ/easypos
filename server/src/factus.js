@@ -7,6 +7,11 @@ const BASE_URL = process.env.FACTUS_BASE_URL || 'https://api-sandbox.factus.com.
 let tokenCache = null; // { accessToken, refreshToken, expiraEn (timestamp ms) }
 
 async function solicitarToken() {
+  const faltantes = ['FACTUS_CLIENT_ID', 'FACTUS_CLIENT_SECRET', 'FACTUS_USER', 'FACTUS_PASSWORD']
+    .filter((nombre) => !String(process.env[nombre] || '').trim());
+  if (faltantes.length) {
+    throw new Error(`Falta configurar en el servidor: ${faltantes.join(', ')} (variables de entorno de Factus).`);
+  }
   const body = new URLSearchParams({
     grant_type: 'password',
     client_id: process.env.FACTUS_CLIENT_ID || '',
@@ -21,7 +26,14 @@ async function solicitarToken() {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new Error(data.error_description || data.message || `Factus auth fallo (HTTP ${resp.status})`);
+    const motivo = data.error === 'invalid_client'
+      ? 'Factus no reconoce el Client ID/Secret: revisa que FACTUS_BASE_URL (producción o sandbox) corresponda a esas credenciales.'
+      : data.error === 'invalid_grant'
+        ? 'Usuario o contraseña de Factus incorrectos (FACTUS_USER / FACTUS_PASSWORD).'
+        : data.error === 'invalid_request'
+          ? 'Datos de acceso a Factus incompletos o mal escritos en el servidor (revisa FACTUS_CLIENT_ID, FACTUS_USER y FACTUS_PASSWORD).'
+          : null;
+    throw new Error(motivo || data.error_description || data.message || `Factus auth fallo (HTTP ${resp.status})`);
   }
   tokenCache = {
     accessToken: data.access_token,
