@@ -56,7 +56,7 @@ export function htmlTirillaCierre(r, { empresa = null, estilo = '', impreso = ne
     ${seccion('Ventas')}
     ${linea(`De contado (${r.facturas.contado.cantidad})`, money(r.facturas.contado.total))}
     ${linea(`A crédito (${r.facturas.credito.cantidad})`, money(r.facturas.credito.total))}
-    ${r.facturas.rangos.map((rg) => linea(`Desde ${esc(rg.prefijo)}${rg.desde}`, `hasta ${esc(rg.prefijo)}${rg.hasta}`, 'mini')).join('')}
+    ${r.facturas.rangos.map((rg) => linea(`Desde ${esc(rg.prefijo)}${rg.prefijo ? '-' : ''}${rg.desde}`, `hasta ${esc(rg.prefijo)}${rg.prefijo ? '-' : ''}${rg.hasta}`, 'mini')).join('')}
     ${linea(`TOTAL VENTAS (${r.facturas.cantidad})`, money(r.totalVentas), 'grand')}
     ${r.totalPropinas > 0 ? linea('Propinas', money(r.totalPropinas)) : ''}
 

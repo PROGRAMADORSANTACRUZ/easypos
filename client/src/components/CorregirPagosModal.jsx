@@ -38,7 +38,7 @@ export default function CorregirPagosModal({ factura, medios = [], electronica =
 
   return (
     <Modal
-      title={`Corregir medios de pago · ${factura.prefijo || ''}${factura.numeroFactura || ''}`}
+      title={`Corregir medios de pago · ${factura.prefijo ? `${factura.prefijo}-` : ''}${factura.numeroFactura || ''}`}
       subtitle={`Total a cubrir (con propina): ${money(total)} · actual: ${factura.metodoPago || '—'}`}
       onClose={onClose}
       footer={(

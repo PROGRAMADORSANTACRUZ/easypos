@@ -38,10 +38,10 @@ test('el resumen del cierre separa contado y credito, suma descuentos y ordena l
   assert.deepEqual(r.formasPago.map((p) => p.nombre), ['Efectivo', 'Crédito', 'QR Bancolombia']);
   assert.deepEqual(r.descuentos, { total: 2500, porPromocion: [{ nombre: '3x2', valor: 2500 }] });
   assert.deepEqual(r.masVendidos.map((p) => [p.nombre, p.cantidad, p.valor]), [['PAN', 10, 62250], ['AGUACATE', 1.75, 22750], ['COCA COLA', 3, 10000]]);
-  assert.deepEqual(r.devoluciones, { cantidad: 1, total: 5000, lista: [{ documento: 'DV3', factura: 'FE11', total: 5000 }] });
+  assert.deepEqual(r.devoluciones, { cantidad: 1, total: 5000, lista: [{ documento: 'DV-3', factura: 'FE-11', total: 5000 }] });
 
   const html = htmlTirillaCierre(r, { empresa: { nombreComercial: 'MI NEGOCIO', nit: '900' } });
-  for (const texto of ['CIERRE DE CAJA N.º 000007', 'ANA PÉREZ', 'A crédito (1)', 'QR Bancolombia', 'DV3', 'PAN', 'Faltante']) {
+  for (const texto of ['CIERRE DE CAJA N.º 000007', 'ANA PÉREZ', 'A crédito (1)', 'QR Bancolombia', 'DV-3', 'PAN', 'Faltante']) {
     assert.ok(html.includes(texto), `falta "${texto}" en la tirilla`);
   }
 });
@@ -54,10 +54,10 @@ test('lista las facturas pagadas con un medio, con lo pagado en ese medio y su p
       pagos: [{ formaPago: 'QR', monto: 55000 }, { formaPago: 'EFE', monto: 55000 }] },
     { id: 'c', prefijo: 'FE', numeroFactura: 4, createdAt: '2026-12-14T19:30:00Z', total: 20000, propina: 0, credito: false, metodoPago: 'EFECTIVO', pagos: [] },
   ];
-  assert.deepEqual(facturasDelMedio(docs, 'TRE', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto]), [['FE5', 37000, 0, false]]);
-  assert.deepEqual(facturasDelMedio(docs, 'QR', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto, f.total]), [['FE3', 55000, 5000, true, 110000]]);
+  assert.deepEqual(facturasDelMedio(docs, 'TRE', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto]), [['FE-5', 37000, 0, false]]);
+  assert.deepEqual(facturasDelMedio(docs, 'QR', formas).map((f) => [f.numero, f.monto, f.propina, f.mixto, f.total]), [['FE-3', 55000, 5000, true, 110000]]);
   // El efectivo historico (EFECTIVO) cuenta en el unico medio de efectivo; ordenadas por hora.
-  assert.deepEqual(facturasDelMedio(docs, 'EFE', formas).map((f) => [f.numero, f.monto]), [['FE3', 55000], ['FE4', 20000]]);
+  assert.deepEqual(facturasDelMedio(docs, 'EFE', formas).map((f) => [f.numero, f.monto]), [['FE-3', 55000], ['FE-4', 20000]]);
 });
 
 test('el cruce entre medios pasa lo registrado en efectivo al datafono y ajusta el efectivo esperado', () => {

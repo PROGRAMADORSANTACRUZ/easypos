@@ -27,10 +27,15 @@ import { registrarPrefactura } from '../prefacturas.js';
 import { discriminarImpuestos } from '../impuestosFactura.js';
 
 
-// Número visible de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración.
+// Número de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración (sin guion: Excel/Siesa).
 function numeroDian(f) {
   if (f?.numeroFactura) return `${f.prefijo || ''}${f.numeroFactura}`;
   return `#${String(f?.id || '').slice(0, 8)}`;
+}
+// Como se muestra en pantalla y en la tirilla: RM1C-145.
+function numeroVisible(f) {
+  if (f?.numeroFactura) return f.prefijo ? `${f.prefijo}-${f.numeroFactura}` : String(f.numeroFactura);
+  return numeroDian(f);
 }
 
 // Datos del emisor (empresa) para el encabezado del recibo; se llenan al cargar la vista.
@@ -80,8 +85,8 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   const auth = {
     numero: tipoDoc.nroResolucion || '',
     estado: 'AUTORIZADA',
-    rangoDesde: tipoDoc.consInicial != null ? `${preF}${tipoDoc.consInicial}` : '',
-    rangoHasta: tipoDoc.consFinal != null ? `${preF}${tipoDoc.consFinal}` : '',
+    rangoDesde: tipoDoc.consInicial != null ? `${preF}${preF ? '-' : ''}${tipoDoc.consInicial}` : '',
+    rangoHasta: tipoDoc.consFinal != null ? `${preF}${preF ? '-' : ''}${tipoDoc.consFinal}` : '',
     vigDesde: fFecha(tipoDoc.fechaResolucion),
     vigHasta: fFecha(tipoDoc.fechaResolucionVcto),
     vigMeses: mesesVig(tipoDoc.fechaResolucion, tipoDoc.fechaResolucionVcto),
@@ -183,7 +188,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       }).join('')
     : '';
 
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Factura ${numeroDian(f)}</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Factura ${numeroVisible(f)}</title>
   <style>
     ${estiloPagina(await formatoDe(campoFormato))}
     /* Factura: letra monoespaciada en negrita (estilo ticket de almacen de cadena), nitida en papel termico */
@@ -243,7 +248,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>Cajero:</b> ${esc((f.usuario?.nombre || '').toUpperCase())}</div>
       <div><b>${esElectronica ? 'Fecha y hora de generación' : 'Fecha'}:</b> ${fechaDia} ${esElectronica ? '' : '&nbsp; <b>Hora:</b> '}${horaDia}</div>
     </div>
-    <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroDian(f))}</div>
+    <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}</div>
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
     <div class="info">
       <div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>
@@ -2071,7 +2076,7 @@ export default function Facturas({ electronica = true }) {
                 {facturasFiltradas.map((f) => (
                   <tr key={f.id} style={{ cursor: 'pointer' }} onClick={() => setSel(f)}>
                     <td>
-                      {numeroDian(f)}
+                      {numeroVisible(f)}
                       {f.notasCredito?.length > 0 && <span className="badge orange" style={{ marginLeft: 6 }} title="Con nota crédito">NC</span>}
                       {f.notasDebito?.length > 0 && <span className="badge" style={{ marginLeft: 6 }} title="Con nota débito">ND</span>}
                       {f.retenciones?.length > 0 && <span className="badge gray" style={{ marginLeft: 6 }} title="Con retención">RET</span>}
@@ -2118,7 +2123,7 @@ export default function Facturas({ electronica = true }) {
                       ? `${sel.compania.razonSocial} · NIT ${sel.compania.nit}`
                       : EMISOR_VENTA_LOCAL ? `${EMISOR_VENTA_LOCAL.nombre} · NIT ${EMISOR_VENTA_LOCAL.nit}` : empresaRecibo?.razonSocial || MARCA.nombre}
                   </div>}
-                <div className="mini">Factura {numeroDian(sel)} · {fecha(sel.createdAt)}</div>
+                <div className="mini">Factura {numeroVisible(sel)} · {fecha(sel.createdAt)}</div>
                 <div className="mini">
                   {sel.pedido?.mesa?.numero != null
                     ? `Mesa ${sel.pedido.mesa.numero} · Mesera ${sel.pedido?.mesera?.nombre}`

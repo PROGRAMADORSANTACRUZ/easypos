@@ -159,7 +159,7 @@ export function facturasDelMedio(documentos, metodo, formas = []) {
     if (monto <= 0) continue;
     filas.push({
       id: doc.id,
-      numero: `${doc.prefijo || ''}${doc.numeroFactura ?? ''}`,
+      numero: doc.prefijo ? `${doc.prefijo}-${doc.numeroFactura ?? ''}` : String(doc.numeroFactura ?? ''),
       fecha: doc.createdAt,
       cajero: doc.usuario?.nombre || doc.usuario?.usuario || '',
       total: redondear((doc.total || 0) + (doc.propina || 0)),
@@ -481,7 +481,7 @@ export function armarResumenCierre({ apertura, cuadre, documentos = [], detalles
       cantidad: devoluciones.length,
       total: sumar(devoluciones, 'total'),
       lista: devoluciones.map((dev) => ({
-        documento: `${dev.prefijo || ''}${dev.numero}`, factura: `${dev.facturaPrefijo || ''}${dev.facturaNumero}`, total: redondear(dev.total || 0),
+        documento: `${dev.prefijo || ''}${dev.prefijo ? '-' : ''}${dev.numero}`, factura: `${dev.facturaPrefijo || ''}${dev.facturaPrefijo ? '-' : ''}${dev.facturaNumero}`, total: redondear(dev.total || 0),
       })),
     },
     masVendidos,
