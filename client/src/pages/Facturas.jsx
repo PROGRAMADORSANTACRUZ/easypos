@@ -79,8 +79,10 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   const docCli = cli?.numeroDocumento || cli?.documento || '222222222222';
   // Bloque legal de autorizacion DIAN. Rango y vigencia salen del Tipo de documento FACTURA activo.
   const tipoDoc = tipoFacturaRecibo || {};
-  const fFecha = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
-  const mesesVig = (a, b) => { if (!a || !b) return ''; const x = new Date(a), y = new Date(b); if (isNaN(x) || isNaN(y)) return ''; const m = (y.getFullYear() - x.getFullYear()) * 12 + (y.getMonth() - x.getMonth()); return m > 0 ? `${m} MESES` : ''; };
+  // Las fechas de resolución son días calendario guardados a medianoche UTC: se leen en UTC para no restar un día en Colombia.
+  const diaUtc = (v) => { if (!v) return null; const d = new Date(v); return isNaN(d) ? null : { a: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
+  const fFecha = (v) => { const x = diaUtc(v); return x ? `${x.a}/${String(x.m).padStart(2, '0')}/${String(x.d).padStart(2, '0')}` : ''; };
+  const mesesVig = (a, b) => { const x = diaUtc(a), y = diaUtc(b); if (!x || !y) return ''; const m = (y.a - x.a) * 12 + (y.m - x.m); return m > 0 ? `${m} MESES` : ''; };
   const preF = tipoDoc.prefijo || '';
   const auth = {
     numero: tipoDoc.nroResolucion || '',
