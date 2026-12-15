@@ -19,7 +19,7 @@ import PagosMultiples from '../components/PagosMultiples.jsx';
 import { etiquetaPagos, resumirPagos, formasPagoActivas, esPagoEfectivo } from '../pagosMultiples.js';
 import { calcularPropinaSugerida, calcularTotalesPedido } from '../totalesPedido.js';
 import { PanelBascula, useBascula } from '../components/Bascula.jsx';
-import { cantidadDesdePeso, esProductoPesable } from '../bascula.js';
+import { cantidadDesdePeso, esProductoPesable, kilosYUnidades } from '../bascula.js';
 import { valorBrutoLinea } from '../promocionesMotor.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, nitConDv } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
@@ -132,6 +132,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
         total: (linea.total ?? Number(linea.precioUnitario || 0) * Number(linea.cantidad || 0)) + (Number(linea.descuento) || 0),
         descuento: Number(linea.descuento) || 0,
         promocion: linea.promocion,
+        esPropina: !linea.productoId && String(linea.productoNombre || '').trim().toUpperCase() === 'PROPINA',
       }))
     : (f.pedido?.items || []).map((item) => ({
         referencia: item.producto?.codigo || '',
@@ -142,6 +143,9 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       })));
   // Numero de linea, cantidad con su unidad de medida y total de lineas (literal f) art. 617 E.T.).
   const totalLineas = filas.length;
+  // Kilos (productos por peso, convertidos a kg) y unidades vendidas, debajo del TOTAL.
+  const { kilos: totalKilos, unidades: totalUnidades } = kilosYUnidades(filas);
+  const formatoCantidad = (valor, minimo = 0) => Number(valor || 0).toLocaleString('es-CO', { minimumFractionDigits: minimo, maximumFractionDigits: 3 });
   const filasHtml = filas
     .map((linea, indice) => {
       const nombre = esc(String(linea.nombre).toUpperCase());
@@ -271,6 +275,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     <div class="tot"><span>Subtotal</span><span>${money(f.subtotal)}</span></div>
     ${impuestosHtml || `<div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>`}
     <div class="tot grand"><span>TOTAL</span><span>${money(f.total)}</span></div>
+    <div class="tot"><span>Kilos: ${formatoCantidad(totalKilos, 2)}</span><span>Unidades: ${formatoCantidad(totalUnidades)}</span></div>
     <hr class="hr" />
     <div class="tot fpago"><span>Forma de pago:</span><span>${esc(condPago)}</span></div>
     ${(!f.credito && f.metodoPago && !f.metodoPago.includes(' + '))

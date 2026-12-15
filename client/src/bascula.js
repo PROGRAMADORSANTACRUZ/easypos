@@ -15,6 +15,21 @@ export function kgPorUnidad(producto) {
 
 export const esProductoPesable = (producto) => kgPorUnidad(producto) != null;
 
+// Totales de la factura: kilos (lineas en KG, GR o LB convertidas a kg) y unidades (el resto). Sin la propina.
+// lineas: [{ cantidad, unidad (abreviatura), esPropina? }]
+export function kilosYUnidades(lineas = []) {
+  let kilos = 0;
+  let unidades = 0;
+  for (const linea of lineas) {
+    if (linea.esPropina) continue;
+    const cantidad = Number(linea.cantidad) || 0;
+    const factor = KG_POR_UNIDAD[normalizar(linea.unidad)];
+    if (factor != null) kilos += cantidad * factor;
+    else unidades += cantidad;
+  }
+  return { kilos: Math.round(kilos * 1000) / 1000, unidades: Math.round(unidades * 1000) / 1000 };
+}
+
 // Devuelve la cantidad en la unidad del producto, redondeada a la precision de esa unidad.
 export function cantidadDesdePeso(producto, kg) {
   const factorKg = kgPorUnidad(producto);
