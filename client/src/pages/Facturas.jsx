@@ -287,6 +287,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     <div class="marca${encabezadoPropio ? ' venta' : ''}">${esc(nombreEmisor)}</div>
     ${tituloEmisor !== nombreEmisor ? `<div class="sub nombre-com">${esc(tituloEmisor)}</div>` : ''}
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitConDv(nitEmisor))}</div>` : ''}
+    ${calidadTributaria ? `<div class="sub">${esc(calidadTributaria.toUpperCase())}</div>` : ''}
     ${encabezadoPropio ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
       ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
       ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
@@ -299,7 +300,6 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
       <div><b>${esElectronica ? 'Fecha y hora de generación' : 'Fecha'}:</b> ${fechaDia} ${esElectronica ? '' : '&nbsp; <b>Hora:</b> '}${horaDia}</div>
     </div>
     <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}</div>
-    ${calidadTributaria ? `<div class="doc">${esc(calidadTributaria.toUpperCase())}</div>` : ''}
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
     <div class="info">
       <div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>
