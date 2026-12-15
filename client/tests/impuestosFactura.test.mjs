@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { discriminarImpuestos } from '../src/impuestosFactura.js';
+import { codigoDianImpuesto, discriminarImpuestos } from '../src/impuestosFactura.js';
+
+test('da el codigo DIAN del tributo para la informacion tributaria', () => {
+  assert.equal(codigoDianImpuesto('IVA'), '01');
+  assert.equal(codigoDianImpuesto('inc'), '04');
+  assert.equal(codigoDianImpuesto('NO GRAVADO'), '');
+});
 
 test('discrimina los impuestos por tipo y tarifa con su base, y deja aparte lo no gravado', () => {
   const lineas = [

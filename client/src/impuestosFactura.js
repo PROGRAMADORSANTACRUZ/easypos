@@ -8,6 +8,12 @@ export function tipoImpuestoLinea(linea, tarifa) {
   return tarifa === 8 ? 'INC' : 'IVA'; // 8% en restaurantes es impoconsumo
 }
 
+// Codigo DIAN del tributo (tabla 13.2.2 del anexo tecnico): 01 IVA, 02 IC, 03 ICA, 04 INC (impoconsumo).
+const CODIGOS_DIAN = { IVA: '01', IC: '02', ICA: '03', INC: '04', IMPOCONSUMO: '04', ICO: '04' };
+export function codigoDianImpuesto(tipo) {
+  return CODIGOS_DIAN[String(tipo || '').trim().toUpperCase()] || '';
+}
+
 // lineas: detalle de la factura ({ total, iva, producto? }). Devuelve [{ tipo, tarifa, base, valor }] y las lineas excluidas.
 export function discriminarImpuestos(lineas = []) {
   const grupos = new Map();

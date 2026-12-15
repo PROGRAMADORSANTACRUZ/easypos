@@ -24,7 +24,7 @@ import { valorBrutoLinea } from '../promocionesMotor.js';
 import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, nitConDv } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
-import { discriminarImpuestos } from '../impuestosFactura.js';
+import { codigoDianImpuesto, discriminarImpuestos } from '../impuestosFactura.js';
 
 
 // Número de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración (sin guion: Excel/Siesa).
@@ -168,6 +168,14 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
        ${impuestos.map((i) => `<tr><td>${esc(i.tarifa > 0 ? `${i.tipo} ${i.tarifa}%` : i.tipo)}</td><td class="p">${money(i.base)}</td><td class="p">${money(i.valor)}</td></tr>`).join('')}
        </tbody></table>`
     : '';
+  // Informacion tributaria (debajo de kilos/unidades): codigo DIAN del tributo, tarifa, base e impuesto.
+  const gravados = impuestos.filter((i) => i.tarifa > 0);
+  const infoTributariaHtml = gravados.length
+    ? `<div class="tit-imp">INFORMACIÓN TRIBUTARIA</div>
+       <table class="imp"><thead><tr><th>ID</th><th class="p">% IMP</th><th class="p">BASE</th><th class="p">IMP</th></tr></thead><tbody>
+       ${gravados.map((i) => `<tr><td>${esc(codigoDianImpuesto(i.tipo) || i.tipo)}</td><td class="p">${i.tarifa}</td><td class="p">${money(i.base)}</td><td class="p">${money(i.valor)}</td></tr>`).join('')}
+       </tbody></table>`
+    : '';
   // Calidad de retenedor de IVA (literal i) art. 617 E.T.). La del local de Muelle del Rio (otro NIT) no es la de Empresa.
   const calidadTributaria = esLocalMuelle && !esElectronica
     ? (EMISOR_VENTA_LOCAL?.calidadTributaria || '')
@@ -278,6 +286,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     ${impuestosHtml || `<div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>`}
     <div class="tot grand"><span>TOTAL</span><span>${money(f.total)}</span></div>
     <div class="tot"><span>Kilos: ${formatoCantidad(totalKilos, 2)}</span><span>Unidades: ${formatoCantidad(totalUnidades)}</span></div>
+    ${infoTributariaHtml}
     <hr class="hr" />
     <div class="tot fpago"><span>Forma de pago:</span><span>${esc(condPago)}</span></div>
     ${(!f.credito && f.metodoPago && !f.metodoPago.includes(' + '))
