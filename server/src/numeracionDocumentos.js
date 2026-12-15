@@ -1,4 +1,6 @@
-export async function reservarNumeroDocumento(tx, clase, { companiaCodigo, centroOperacionCodigo } = {}) {
+// `ocupado(numero, tipo)` (opcional) indica si ese consecutivo ya existe en la tabla del documento; si el
+// "Cons. próximo" quedó atrás (ej. lo editaron a mano), se saltan los ya usados en vez de fallar por duplicado.
+export async function reservarNumeroDocumento(tx, clase, { companiaCodigo, centroOperacionCodigo, ocupado } = {}) {
   if (!companiaCodigo || !centroOperacionCodigo) {
     throw Object.assign(new Error('Selecciona compañía y centro de operaciones antes de facturar.'), { status: 400 });
   }
@@ -11,7 +13,10 @@ export async function reservarNumeroDocumento(tx, clase, { companiaCodigo, centr
     if (!tipo || !tipo.codigo || !tipo.prefijo || tipo.consInicial == null || tipo.consFinal == null) {
       throw Object.assign(new Error(`La compañía ${companiaCodigo} y el centro ${centroOperacionCodigo} no tienen configurado el tipo de documento ${clase} con rango.`), { status: 409 });
     }
-    const consecutivo = tipo.consProximo ?? tipo.consInicial;
+    let consecutivo = tipo.consProximo ?? tipo.consInicial;
+    if (ocupado) {
+      while (consecutivo <= tipo.consFinal && await ocupado(consecutivo, tipo)) consecutivo += 1;
+    }
     if (consecutivo < tipo.consInicial || consecutivo > tipo.consFinal) {
       throw Object.assign(new Error(`El consecutivo de ${clase} está fuera del rango configurado.`), { status: 409 });
     }

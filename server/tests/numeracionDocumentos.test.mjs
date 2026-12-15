@@ -51,6 +51,19 @@ test('reserva numeración solo para compañía y centro solicitados', async () =
   assert.equal(reserva.centroOperacionCodigo, '606');
 });
 
+test('salta los consecutivos que ya existen cuando el Cons. próximo quedó atrás', async () => {
+  const tx = crearTx({
+    id: 'tipo-fev', codigo: 'FEV', prefijo: 'RM1C', consInicial: 1, consFinal: 500, consProximo: 203,
+    companiaCodigo: '006', centroOperacionCodigo: '606',
+  });
+  const usados = new Set([203, 204]);
+  const reserva = await reservarNumeroDocumento(tx, 'FACTURA ELECTRONICA DE VENTA', {
+    companiaCodigo: '006', centroOperacionCodigo: '606', ocupado: async (numero) => usados.has(numero),
+  });
+  assert.equal(reserva.consecutivo, 205);
+  assert.deepEqual(tx.llamadas.actualizacion, { where: { id: 'tipo-fev', consProximo: 203 }, data: { consProximo: 206 } });
+});
+
 test('rechaza facturar si el centro no tiene un tipo documental configurado', async () => {
   const tx = crearTx(null);
   await assert.rejects(

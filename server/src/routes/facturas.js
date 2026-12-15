@@ -33,7 +33,19 @@ const calcularVence = (dias) => {
 // Reserva el consecutivo del submodulo en la misma transaccion que crea la factura.
 async function asignarNumeracion(tx, electronica = true, companiaCodigo, centroOperacionCodigo) {
   const clase = electronica ? 'FACTURA ELECTRONICA DE VENTA' : 'FACTURA DE VENTA (NO ELECTRONICA)';
-  const reserva = await reservarNumeroDocumento(tx, clase, { companiaCodigo, centroOperacionCodigo });
+  const cabecera = electronica ? tx.facturaCabecera : tx.facturaVentaCabecera;
+  const ocupado = cabecera?.findFirst
+    ? async (numero, tipo) => Boolean(await cabecera.findFirst({
+      where: {
+        companiaCodigo: tipo.companiaCodigo,
+        centroOperacionCodigo: tipo.centroOperacionCodigo,
+        tipoDocumentoCodigo: tipo.codigo,
+        numeroFactura: numero,
+      },
+      select: { numeroFactura: true },
+    }))
+    : undefined;
+  const reserva = await reservarNumeroDocumento(tx, clase, { companiaCodigo, centroOperacionCodigo, ocupado });
   return { ...reserva, numeroFactura: String(reserva.consecutivo) };
 }
 
