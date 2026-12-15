@@ -910,6 +910,8 @@ model FacturaCabecera {
   numeroFactus String? @db.VarChar(50) @map("NumeroFactus")
   xmlPath String? @map("XmlPath")
   pdfPath String? @map("PdfPath")
+  fechaAceptacion String? @db.VarChar(40) @map("FechaValidacionDIAN")
+  firmaDigital String? @map("FirmaDigital")
   estadoDIAN String? @db.VarChar(50) @map("EstadoDIAN")
   usuarioNombre String @db.VarChar(50) @map("Usuario")
   operacion Factura?
@@ -954,6 +956,8 @@ model FacturaVentaCabecera {
   numeroFactus String? @db.VarChar(50) @map("NumeroFactus")
   xmlPath String? @map("XmlPath")
   pdfPath String? @map("PdfPath")
+  fechaAceptacion String? @db.VarChar(40) @map("FechaValidacionDIAN")
+  firmaDigital String? @map("FirmaDigital")
   estadoDIAN String? @db.VarChar(50) @map("EstadoDIAN")
   usuarioNombre String @db.VarChar(50) @map("Usuario")
   operacion FacturaVenta?

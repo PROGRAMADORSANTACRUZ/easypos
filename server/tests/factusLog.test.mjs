@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantStorage } from '../src/prisma.js';
-import { crearFacturaFactus } from '../src/factus.js';
+import { crearFacturaFactus, obtenerFirmaFactus } from '../src/factus.js';
+
+test('lee la firma digital (SignatureValue) del XML que entrega Factus', async () => {
+  const xml = '<Invoice><ds:Signature><ds:SignatureValue>AbC1\n+dEf/2==</ds:SignatureValue></ds:Signature></Invoice>';
+  const original = globalThis.fetch;
+  const rutas = [];
+  globalThis.fetch = async (url) => {
+    rutas.push(String(url));
+    const cuerpo = String(url).includes('/oauth/token')
+      ? { access_token: 't', expires_in: 3600 }
+      : { data: { file_name: 'fv1', xml_base_64_encoded: Buffer.from(xml).toString('base64') } };
+    return new Response(JSON.stringify(cuerpo), { status: 200 });
+  };
+  try {
+    assert.equal(await obtenerFirmaFactus('SETP990048265'), 'AbC1+dEf/2==');
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.ok(rutas.some((ruta) => ruta.endsWith('/v2/bills/SETP990048265/download-xml')));
+});
 
 test('cada envio a Factus deja el payload y la respuesta en los logs de integraciones', async () => {
   const logs = [];

@@ -24,6 +24,7 @@ const migracionDetallesFechaUsuario = await readFile(new URL('../prisma/migratio
 const migracionCompletarDetalles = await readFile(new URL('../prisma/migrations/20261106120000_completar_metadatos_detalles/migration.sql', import.meta.url), 'utf8');
 const migracionTotalConsumo = await readFile(new URL('../prisma/migrations/20261110150000_preparar_total_consumo/migration.sql', import.meta.url), 'utf8');
 const migracionTotalConPropina = await readFile(new URL('../prisma/migrations/20261110160000_total_incluye_propina/migration.sql', import.meta.url), 'utf8');
+const migracionValidacionDian = await readFile(new URL('../prisma/migrations/20261215140000_factura_validacion_dian/migration.sql', import.meta.url), 'utf8');
 
 test('completa metadatos nulos de ambos detalles sin modificar snapshots previos ni importes', async () => {
   const db = new PGlite();
@@ -477,6 +478,7 @@ test('el cliente Prisma nuevo lee y actualiza las dos tablas migradas', async ()
     await db.exec(migracionCodigoDocumental);
     await db.exec(migracionTotalConsumo);
     await db.exec(migracionTotalConPropina);
+    await db.exec(migracionValidacionDian);
     await socket.start();
     cliente = new PrismaClient({ datasources: { db: {
       url: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres?connection_limit=1&sslmode=disable`,

@@ -286,6 +286,17 @@ export async function crearFacturaFactus(factura) {
   return enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
 }
 
+// Firma digital (SignatureValue) del XML validado por la DIAN; Factus no la trae en el JSON de la factura.
+export async function obtenerFirmaFactus(numero) {
+  if (!numero) return null;
+  const respuesta = await factusFetch(`/v2/bills/${encodeURIComponent(numero)}/download-xml`);
+  const base64 = respuesta?.data?.xml_base_64_encoded;
+  if (!base64) return null;
+  const xml = Buffer.from(base64, 'base64').toString('utf8');
+  const firma = xml.match(/<(?:ds:)?SignatureValue[^>]*>([\s\S]*?)<\/(?:ds:)?SignatureValue>/);
+  return firma ? firma[1].replace(/\s+/g, '') : null;
+}
+
 // Emite una nota credito en Factus asociada a la factura ya reportada (factura.numeroFactus).
 export async function crearNotaCreditoFactus({ nota, factura }) {
   const pagos = await cargarPagosFactura(factura);

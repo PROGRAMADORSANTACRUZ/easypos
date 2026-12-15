@@ -6,7 +6,7 @@ const camposCabecera = new Set([
   'createdAt', 'numeroDocumentoCliente', 'nombreCliente', 'sucursalCliente',
   'telefonoCliente', 'direccionCliente', 'barrioCliente', 'ciudadCliente', 'emailCliente',
   'subtotal', 'impuestoPct', 'impuesto', 'total', 'totalConPropina', 'propina', ...camposMetodoPago, ...camposValorPago,
-  'credito', 'creditoDias', 'vence', 'cufe', 'numeroFactus', 'xmlPath', 'pdfPath',
+  'credito', 'creditoDias', 'vence', 'cufe', 'numeroFactus', 'xmlPath', 'pdfPath', 'fechaAceptacion', 'firmaDigital',
   'estadoDIAN', 'usuarioNombre',
 ]);
 const lecturas = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count']);

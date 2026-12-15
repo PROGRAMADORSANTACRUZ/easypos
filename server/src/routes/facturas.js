@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
-import { crearFacturaFactus, motivoRechazoFactus } from '../factus.js';
+import { crearFacturaFactus, factusFetch, motivoRechazoFactus, obtenerFirmaFactus } from '../factus.js';
 import { intentarEnvioVentaSiesa } from '../siesaVentas.js';
 import { reservarNumeroDocumento } from '../numeracionDocumentos.js';
 import { centroPermitido, filtroParesCentros } from '../centrosUsuario.js';
@@ -313,13 +313,20 @@ async function emitirEnFactus(factura) {
   }
   try {
     const resp = await crearFacturaFactus(factura);
-    const data = resp.data || {};
+    const data = { ...(resp.data || {}), ...(resp.data?.bill || {}) };
+    // La firma sale del XML; si esa consulta falla la factura sigue aceptada y se imprime sin firma.
+    const firmaDigital = await obtenerFirmaFactus(data.number).catch((error) => {
+      console.error('Factus: no se pudo leer la firma digital', data.number, error.message);
+      return null;
+    });
     return prisma.factura.update({
       where: { id: factura.id },
       data: {
         cufe: data.cufe || null,
         numeroFactus: data.number || null,
         pdfPath: data.links?.public_url || null,
+        fechaAceptacion: data.validated_at || null,
+        firmaDigital,
         estadoDIAN: 'ACEPTADA',
       },
       include: INCLUDE_FACTURA_EMITIDA,
@@ -432,6 +439,29 @@ router.post('/:id/reenviar-dian', wrap(async (req, res) => {
   const facturaFinal = await emitirEnFactus(factura);
   await auditar({ req, accion: 'EDITAR', entidad: 'factura', entidadId: factura.id, detalle: `Reenvio a Factus • ${facturaFinal.estadoDIAN}` });
   res.json(facturaFinal);
+}));
+
+// Completa la fecha de validacion DIAN y la firma digital de una factura ya aceptada que no las tenga
+// (emitidas antes de guardarlas). Se llama al imprimir; si Factus no responde, la factura queda igual.
+router.post('/:id/validacion-dian', wrap(async (req, res) => {
+  const factura = await prisma.factura.findFirst({
+    where: { id: String(req.params.id), AND: [filtroCentrosUsuario(req.usuario)] },
+    select: { id: true, numeroFactus: true, fechaAceptacion: true, firmaDigital: true },
+  });
+  if (!factura) return res.status(404).json({ error: 'Factura no encontrada' });
+  if (!factura.numeroFactus || (factura.fechaAceptacion && factura.firmaDigital)) {
+    return res.json({ fechaAceptacion: factura.fechaAceptacion, firmaDigital: factura.firmaDigital });
+  }
+  const datos = {};
+  if (!factura.fechaAceptacion) {
+    const consulta = await factusFetch(`/v2/bills/${encodeURIComponent(factura.numeroFactus)}`);
+    datos.fechaAceptacion = consulta?.data?.validated_at || consulta?.data?.bill?.validated_at || null;
+  }
+  if (!factura.firmaDigital) datos.firmaDigital = await obtenerFirmaFactus(factura.numeroFactus);
+  const actualizada = await prisma.factura.update({
+    where: { id: factura.id }, data: datos, select: { fechaAceptacion: true, firmaDigital: true },
+  });
+  res.json(actualizada);
 }));
 
 // Reintenta el envío a Siesa de una factura (electrónica o de venta) cuyo envío automático falló.

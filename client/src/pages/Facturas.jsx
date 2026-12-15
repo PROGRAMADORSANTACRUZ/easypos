@@ -102,6 +102,12 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
   // CUFE, fecha de aceptacion y firma digital los entrega el proveedor tecnologico al conectar. Sin integracion quedan en blanco.
   // Si la factura no es electronica (Factura de venta, estadoDIAN='NO_APLICA') no debe mostrarse nada de CUFE/QR/bloque legal DIAN.
   const esElectronica = f.estadoDIAN !== 'NO_APLICA';
+  if (esElectronica && f.id && f.numeroFactus && (!f.fechaAceptacion || !f.firmaDigital)) {
+    try {
+      const validacion = await api.post(`/facturas/${f.id}/validacion-dian`, {});
+      f = { ...f, fechaAceptacion: validacion?.fechaAceptacion || f.fechaAceptacion, firmaDigital: validacion?.firmaDigital || f.firmaDigital };
+    } catch { /* sin conexion con Factus: se imprime sin esos datos */ }
+  }
   // El emisor es la compañía del tipo de documento con que se facturó (la del centro del usuario).
   const compania = f.compania || null;
   const nombreEmisor = compania?.razonSocial || (esElectronica || !EMISOR_VENTA_LOCAL
