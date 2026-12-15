@@ -18,7 +18,7 @@ export const MARCA = ES_GENERICO
       nombre: 'Asados Santacruz',
       nombreMayusculas: 'ASADOS SANTACRUZ',
       titulo: 'Asados Santacruz · POS',
-      software: 'Sistema POS GRUPO SANTACRUZ',
+      software: 'SANTACRUZ POS',
       logoRecibo: LOGO_RECIBO,
       siesa: true,
     };

@@ -96,8 +96,8 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     software: MARCA.software,
     fabricante: empresaRecibo?.razonSocial || '',
     fabricanteNit: empresaRecibo?.nit || '',
-    proveedor: 'Factus',
-    proveedorNit: '1000789002-2',
+    proveedor: 'FACTUS S.A.S',
+    proveedorNit: '901724254-1',
   };
   // CUFE, fecha de aceptacion y firma digital los entrega el proveedor tecnologico al conectar. Sin integracion quedan en blanco.
   // Si la factura no es electronica (Factura de venta, estadoDIAN='NO_APLICA') no debe mostrarse nada de CUFE/QR/bloque legal DIAN.
