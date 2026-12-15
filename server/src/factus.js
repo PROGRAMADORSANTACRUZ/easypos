@@ -288,14 +288,30 @@ export async function crearFacturaFactus(factura) {
   const referenceCode = `${factura.prefijo || 'FEV'}${factura.numeroFactura}-${String(factura.id || '').replace(/-/g, '').slice(0, 8)}`;
   const items = mapearItemsFactus(factura.detalle || []);
   const paymentDetails = ajustarPagosAlTotal(mapearPagosFactus(factura, pagosFactura, formas), totalItemsFactus(items));
+  const rangoId = Number(process.env.FACTUS_NUMBERING_RANGE_FACTURA) || undefined;
   const payload = {
     reference_code: referenceCode,
-    numbering_range_id: Number(process.env.FACTUS_NUMBERING_RANGE_FACTURA) || undefined,
+    numbering_range_id: rangoId,
     payment_details: paymentDetails,
     customer: mapearClienteFactus(factura.cliente),
     items,
   };
-  return enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
+  // Un envio a la vez: antes de cada factura se fija el consecutivo del rango en Factus con el numero del POS,
+  // para que el numero DIAN sea el mismo (RM1C-150 -> RM1C150) aunque se envien en desorden o haya saltos.
+  return enCola(async () => {
+    const consecutivo = Number(factura.numeroFactura);
+    if (rangoId && Number.isInteger(consecutivo) && consecutivo > 0) {
+      await factusFetch(`/v2/numbering-ranges/${rangoId}/current`, { method: 'PATCH', body: { current: consecutivo } });
+    }
+    return enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
+  });
+}
+
+let colaEnvios = Promise.resolve();
+function enCola(tarea) {
+  const resultado = colaEnvios.then(tarea, tarea);
+  colaEnvios = resultado.catch(() => {});
+  return resultado;
 }
 
 // Firma digital (SignatureValue) del XML validado por la DIAN; Factus no la trae en el JSON de la factura.

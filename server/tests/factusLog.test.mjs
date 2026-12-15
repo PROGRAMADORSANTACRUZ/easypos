@@ -3,6 +3,39 @@ import test from 'node:test';
 import { tenantStorage } from '../src/prisma.js';
 import { crearFacturaFactus, obtenerFirmaFactus } from '../src/factus.js';
 
+test('antes de enviar fija el consecutivo del rango en Factus con el numero de la factura del POS', async () => {
+  const llamadas = [];
+  const base = {
+    formaPago: { findMany: async () => [{ id: 'EFE', formaPagoDian: '10-Efectivo' }] },
+    logIntegracion: { create: async ({ data }) => data },
+  };
+  const factura = {
+    id: 'b1b2c3d4-0000-4000-8000-000000000002', prefijo: 'RM1C', numeroFactura: '150', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
+    pagos: [{ formaPago: 'EFE', monto: 10000 }], cliente: null,
+    detalle: [{ productoCodigo: '1', productoNombre: 'Arepa', cantidad: 1, total: 10000, iva: 0, precioUnitario: 10000, producto: null }],
+  };
+  const original = globalThis.fetch;
+  const rangoAnterior = process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+  process.env.FACTUS_NUMBERING_RANGE_FACTURA = '4060';
+  globalThis.fetch = async (url, opciones = {}) => {
+    const esToken = String(url).includes('/oauth/token');
+    llamadas.push([opciones.method || 'GET', String(url).replace(/^https?:\/\/[^/]+/, ''), !esToken && opciones.body ? JSON.parse(opciones.body) : null]);
+    const cuerpo = esToken ? { access_token: 't', expires_in: 3600 } : { data: { number: 'RM1C150' } };
+    return new Response(JSON.stringify(cuerpo), { status: 200 });
+  };
+  try {
+    await tenantStorage.run(base, () => crearFacturaFactus(factura));
+  } finally {
+    globalThis.fetch = original;
+    if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+    else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
+  }
+  const sinToken = llamadas.filter(([, ruta]) => !ruta.includes('/oauth/token'));
+  assert.deepEqual(sinToken[0], ['PATCH', '/v2/numbering-ranges/4060/current', { current: 150 }]);
+  assert.equal(sinToken[1][1], '/v2/bills/validate');
+  assert.equal(sinToken[1][2].numbering_range_id, 4060);
+});
+
 test('lee la firma digital (SignatureValue) del XML que entrega Factus', async () => {
   const xml = '<Invoice><ds:Signature><ds:SignatureValue>AbC1\n+dEf/2==</ds:SignatureValue></ds:Signature></Invoice>';
   const original = globalThis.fetch;
@@ -38,6 +71,8 @@ test('cada envio a Factus deja el payload y la respuesta en los logs de integrac
     { status: 422, cuerpo: { message: 'Error de validación', data: { errors: { payment_details: ['La suma no es igual'] } } } },
   ];
   const original = globalThis.fetch;
+  const rangoAnterior = process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+  delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
   globalThis.fetch = async (url) => {
     const r = String(url).includes('/oauth/token') ? respuestas[0] : respuestas[1];
     return new Response(JSON.stringify(r.cuerpo), { status: r.status });
@@ -46,6 +81,7 @@ test('cada envio a Factus deja el payload y la respuesta en los logs de integrac
     await assert.rejects(tenantStorage.run(base, () => crearFacturaFactus(factura)), /Error de validación/);
   } finally {
     globalThis.fetch = original;
+    if (rangoAnterior !== undefined) process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
   }
   assert.equal(logs.length, 1);
   assert.deepEqual([logs[0].sistema, logs[0].tipo, logs[0].estado], ['FACTUS', 'FACTURA:RM1C20-a1b2c3d4', 'ERROR']);

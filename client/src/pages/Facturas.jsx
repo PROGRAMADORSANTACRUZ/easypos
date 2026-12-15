@@ -1056,6 +1056,44 @@ export default function Facturas({ electronica = true }) {
     }
   };
 
+  // Envia a la DIAN, una por una y de la mas antigua a la mas nueva, todas las facturas sin validez real.
+  const [envioMasivo, setEnvioMasivo] = useState(null); // { hechas, total, aceptadas, errores: [] }
+  const enviarPendientesDian = async () => {
+    let pendientes;
+    try { pendientes = await api.get('/facturas/pendientes-dian'); } catch (e) { return notify(e.message, 'err'); }
+    if (!pendientes.length) return notify('No hay facturas pendientes por enviar a la DIAN');
+    const primera = pendientes[0];
+    const ultima = pendientes[pendientes.length - 1];
+    if (!window.confirm(`Se enviarán a la DIAN ${pendientes.length} facturas, desde ${primera.prefijo}-${primera.numeroFactura} hasta ${ultima.prefijo}-${ultima.numeroFactura}, cada una con su mismo número. ¿Continuar?`)) return;
+    const estado = { hechas: 0, total: pendientes.length, aceptadas: 0, errores: [] };
+    setEnvioMasivo({ ...estado });
+    for (const pendiente of pendientes) {
+      let resultado;
+      try {
+        resultado = await api.post(`/facturas/${pendiente.id}/reenviar-dian`, {});
+      } catch (e) {
+        resultado = { estadoDIAN: 'ERROR', motivoDian: e.message };
+      }
+      estado.hechas += 1;
+      if (resultado.estadoDIAN === 'PRUEBA') {
+        setEnvioMasivo(null);
+        notify('El tipo de documento FEV está en modo prueba: quítelo en Tipos de documento y vuelva a intentar.', 'err');
+        return cargar();
+      }
+      if (resultado.estadoDIAN === 'ACEPTADA') estado.aceptadas += 1;
+      else estado.errores.push(`${pendiente.prefijo}-${pendiente.numeroFactura}: ${resultado.motivoDian || resultado.error || 'rechazada'}`);
+      setEnvioMasivo({ ...estado });
+    }
+    setEnvioMasivo(null);
+    notify(
+      estado.errores.length
+        ? `Enviadas ${estado.aceptadas} de ${estado.total}. Con error ${estado.errores.length}: ${estado.errores.slice(0, 5).join(' · ')}${estado.errores.length > 5 ? ' …' : ''}`
+        : `Las ${estado.aceptadas} facturas quedaron aceptadas por la DIAN.`,
+      estado.errores.length ? 'err' : 'ok',
+    );
+    cargar();
+  };
+
   const reenviarSiesa = async (f) => {
     setReenviandoSiesa(f.id);
     try {
@@ -2090,6 +2128,11 @@ export default function Facturas({ electronica = true }) {
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0 }}>Historial</h3>
+            {electronica && (
+              <button className="btn btn-sm btn-red" type="button" onClick={enviarPendientesDian} disabled={Boolean(envioMasivo)} title="Envía a la DIAN, en orden, las facturas que aún no tienen validez real">
+                {envioMasivo ? `Enviando ${envioMasivo.hechas} de ${envioMasivo.total}…` : 'Enviar pendientes a la DIAN'}
+              </button>
+            )}
             {!electronica && MARCA.siesa && (
               <button className="btn btn-sm" type="button" onClick={exportarInterfaz} disabled={!facturasFiltradas.length} title="Descargar interfaz contable Excel">
                 <Icon name="download" size={16} /> Descargar interfaz
