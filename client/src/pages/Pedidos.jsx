@@ -8,6 +8,7 @@ import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import { LoadingState, overlayCierre } from '../components/ui/index.jsx';
 import SeguimientoPedido from '../components/SeguimientoPedido.jsx';
+import ClienteFormModal from '../components/ClienteFormModal.jsx';
 import { formasPagoActivas } from '../pagosMultiples.js';
 
 // Respaldo si no se pueden leer los medios de pago del sistema (mismos nombres de antes).
@@ -29,9 +30,12 @@ const factorUnidad = (producto) => Number(producto?.factorConversion ?? producto
 const pasoRapidoUnidad = (producto) => factorUnidad(producto) > 1 ? 0.1 : 1;
 
 // Buscador de clientes ya registrados: al elegir uno, rellena los datos del pedido.
-function ClienteBuscador({ clientes, onPick }) {
+// "Crear cliente" abre el mismo formulario del módulo Clientes (con búsqueda y envío a Siesa).
+function ClienteBuscador({ clientes, onPick, onCreado }) {
   const [abierto, setAbierto] = useState(false);
   const [filtro, setFiltro] = useState('');
+  const [creando, setCreando] = useState(false);
+  const [documentoNuevo, setDocumentoNuevo] = useState('');
   const q = norm(filtro);
   const lista = q
     ? clientes.filter((c) =>
@@ -75,8 +79,25 @@ function ClienteBuscador({ clientes, onPick }) {
                 ))
               )}
             </div>
+            <button
+              type="button"
+              className="cliente-picker-crear"
+              onClick={() => { setDocumentoNuevo(soloDigitos(filtro)); setAbierto(false); setCreando(true); }}
+            >
+              <Icon name="add" size={15} /> Crear cliente
+            </button>
           </div>
         </>
+      )}
+      {creando && (
+        <ClienteFormModal
+          documentoInicial={documentoNuevo}
+          onClose={() => setCreando(false)}
+          onGuardado={async (cliente) => {
+            setFiltro('');
+            if (onCreado) await onCreado(cliente);
+          }}
+        />
       )}
     </div>
   );
@@ -554,7 +575,15 @@ export default function Pedidos() {
             {clientes.length > 0 && (
               <div className="field">
                 <label>Cliente registrado</label>
-                <ClienteBuscador clientes={clientes} onPick={elegirCliente} />
+                <ClienteBuscador
+                  clientes={clientes}
+                  onPick={elegirCliente}
+                  onCreado={async (nuevo) => {
+                    const lista = await api.get('/clientes').catch(() => null);
+                    if (Array.isArray(lista)) setClientes(lista);
+                    if (nuevo) elegirCliente(nuevo);
+                  }}
+                />
                 <span className="mini">Por defecto sale a <b>Consumidor Final</b>. Si el cliente pide factura a su nombre, búscalo aquí o digita sus datos.</span>
               </div>
             )}
