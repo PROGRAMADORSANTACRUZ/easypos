@@ -181,7 +181,7 @@ export function lineaConPromocion(producto, precio, cantidad, promociones = [], 
 
 const promocionesActivas = (cliente) => cliente.promocion.findMany({ where: { activo: true } }).catch(() => []);
 
-export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, electronica, propina, promociones = [] }) {
+export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, electronica, propina, promociones = [], pesos = null }) {
   const partes = Array.from({ length: cantidadPartes }, (_, indice) => ({
     numero: indice + 1,
     lineas: [],
@@ -193,10 +193,12 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
   const lineasBase = pedido.items.map((item) => calcularLineaPedido(item, electronica, promociones));
 
   if (modo === 'IGUALES') {
+    // pesos: lo que pago cada persona (si los pagos no son iguales pero suman el total); sin pesos, partes iguales.
+    const reparto = Array.isArray(pesos) && pesos.length === partes.length ? pesos.map(Number) : partes.map(() => 1);
     for (const linea of lineasBase) {
-      const subv = repartirCentavos(linea.subtotal, partes.map(() => 1));
-      const ivav = repartirCentavos(linea.impuesto, partes.map(() => 1));
-      const descv = repartirCentavos(linea.descuento, partes.map(() => 1));
+      const subv = repartirCentavos(linea.subtotal, reparto);
+      const ivav = repartirCentavos(linea.impuesto, reparto);
+      const descv = repartirCentavos(linea.descuento, reparto);
       const cantidadesPartes = repartirCantidad(
         linea.item.cantidad,
         partes.length,
@@ -614,18 +616,40 @@ router.post('/dividir', wrap(async (req, res) => {
     if (error.status) return res.status(error.status).json({ error: error.message });
     throw error;
   }
+  // Partes iguales con pagos distintos que suman el total (ej. uno paga mas y otro menos): cada parte se factura
+  // por lo que pago esa persona. Se reparten centavos, asi que el pago se ajusta a su parte si difiere menos de $1.
+  const montosPago = Array.isArray(pagos) ? pagos.map((pago) => Number(pago?.monto)) : [];
+  let pagosValidados = pagos;
+  if (modo === 'IGUALES' && montosPago.length === partesN && montosPago.every((monto) => Number.isFinite(monto) && monto > 0)) {
+    const totalCuenta = partes.reduce((suma, parte) => suma + parte.total + parte.propina, 0);
+    const totalPagos = montosPago.reduce((suma, monto) => suma + monto, 0);
+    const iguales = partes.every((parte, indice) => Math.abs(montosPago[indice] - (parte.total + parte.propina)) <= 0.01);
+    if (!iguales && Math.abs(totalPagos - totalCuenta) < 1) {
+      try {
+        partes = crearPartesPedido(pedido, { modo, cantidadPartes: partesN, asignaciones, electronica, propina: propinaTotal, promociones, pesos: montosPago });
+      } catch (error) {
+        if (error.status) return res.status(error.status).json({ error: error.message });
+        throw error;
+      }
+      pagosValidados = pagos.map((pago, indice) => (Math.abs(Number(pago.monto) - (partes[indice].total + partes[indice].propina)) < 1
+        ? { ...pago, monto: redondear(partes[indice].total + partes[indice].propina) }
+        : pago));
+    } else if (!iguales) {
+      return res.status(400).json({ error: `Los pagos deben sumar el total de la cuenta (${redondear(totalCuenta).toFixed(2)})` });
+    }
+  }
 
   let cliente;
   try { cliente = await resolverCliente(clienteId, sucursalClienteId); }
   catch (error) { if (error.status) return res.status(error.status).json({ error: error.message }); throw error; }
-  if (!Array.isArray(pagos) || pagos.length !== partesN) {
+  if (!Array.isArray(pagosValidados) || pagosValidados.length !== partesN) {
     return res.status(400).json({ error: 'Registra un pago por cada persona' });
   }
-  if (pagos.some((pago) => !pago || typeof pago.formaPago !== 'string'
+  if (pagosValidados.some((pago) => !pago || typeof pago.formaPago !== 'string'
     || !Number.isFinite(Number(pago.monto)) || Number(pago.monto) <= 0)) {
     return res.status(400).json({ error: 'Revisa los métodos y montos de pago' });
   }
-  for (const [indice, pago] of pagos.entries()) {
+  for (const [indice, pago] of pagosValidados.entries()) {
     const esperado = partes[indice].total + partes[indice].propina;
     if (Math.abs(redondear(Number(pago.monto)) - redondear(esperado)) > 0.01) {
       return res.status(400).json({ error: `El pago de la parte ${indice + 1} debe ser ${esperado.toFixed(2)}` });
@@ -646,7 +670,7 @@ router.post('/dividir', wrap(async (req, res) => {
         propina: propinaTotal,
       }]
     : partes;
-  const metodosPago = emision === 'UNA' ? [...new Set(pagos.map((pago) => pago.formaPago))].join(' + ') : null;
+  const metodosPago = emision === 'UNA' ? [...new Set(pagosValidados.map((pago) => pago.formaPago))].join(' + ') : null;
   const resumenDivision = partes.map((parte) => ({
     numero: parte.numero,
     productos: parte.lineas.map((linea) => ({ pedidoItemId: linea.pedidoItemId, cantidad: linea.cantidad })),
@@ -659,7 +683,7 @@ router.post('/dividir', wrap(async (req, res) => {
   const creadas = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Pedido" WHERE "id" = ${id} FOR UPDATE`;
     await validarSinSolicitudesMesa00Pendientes(tx, id);
-    await validarPagosActivos(tx, pagos);
+    await validarPagosActivos(tx, pagosValidados);
     const cerrado = await tx.pedido.updateMany({
       where: { id, estado: 'ABIERTO' },
       data: { estado: 'FACTURADO', cliente: cliente.nombre, clienteId: cliente.clienteId },
@@ -679,7 +703,7 @@ router.post('/dividir', wrap(async (req, res) => {
     for (const parte of partesFactura) {
       const numero = await asignarNumeracion(tx, electronica, companiaCodigo, centroOperacionCodigo);
       const modelo = electronica ? tx.factura : tx.facturaVenta;
-      const pagosFactura = emision === 'UNA' ? pagos : [pagos[parte.numero - 1]];
+      const pagosFactura = emision === 'UNA' ? pagosValidados : [pagosValidados[parte.numero - 1]];
       const basePago = pagosFactura.map(datosPagoRecibido);
 
       const lineaPropina = crearLineaPropina(parte.propina);

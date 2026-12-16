@@ -488,8 +488,8 @@ export function labelPago(mixto, metodoSimple, metodo2, monto2, total) {
 }
 
 // Tipos de documento (DIAN) para el alta rápida de clientes.
-// Selector de cliente con b?squeda. Muestra "Consumidor Final" por defecto.
-// "Crear cliente" abre el mismo formulario del m?dulo Clientes (con b?squeda y env?o a Siesa).
+// Selector de cliente con búsqueda. Muestra "Consumidor Final" por defecto.
+// "Crear cliente" abre el mismo formulario del módulo Clientes (con búsqueda y envío a Siesa).
 function ClientePicker({ clientes, value, onChange, onCreated }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -506,9 +506,9 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
       )
     : clientes;
 
-  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` ? ${sel.documento}` : ''}` : 'Consumidor Final';
+  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` · ${sel.documento}` : ''}` : 'Consumidor Final';
 
-  // Abre el formulario tomando como documento lo escrito en la b?squeda.
+  // Abre el formulario tomando como documento lo escrito en la búsqueda.
   const abrirCrear = () => {
     setDocumentoNuevo(soloDigitos(q));
     setOpen(false);
@@ -525,7 +525,7 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
     <div className="cliente-picker">
       <button type="button" className="cliente-picker-btn" onClick={() => setOpen((o) => !o)}>
         <span className="cliente-picker-txt">{etiqueta}</span>
-        <span className="nav-caret" aria-hidden>?</span>
+        <span className="nav-caret" aria-hidden>▾</span>
       </button>
       {open && (
         <>
@@ -534,7 +534,7 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
             <input
               autoFocus
               className="cliente-picker-search"
-              placeholder="Buscar por nombre o documento?"
+              placeholder="Buscar por nombre o documento…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -547,7 +547,7 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
                   onClick={() => { onChange(String(c.id)); setOpen(false); setQ(''); }}
                 >
                   <span style={{ fontWeight: 600 }}>{c.nombre}</span>
-                  {c.documento && <span className="mini"> ? {c.documento}</span>}
+                  {c.documento && <span className="mini"> · {c.documento}</span>}
                 </button>
               ))}
               {lista.length === 0 && <div className="empty" style={{ padding: 10 }}>Sin resultados</div>}
@@ -1884,15 +1884,19 @@ export default function Facturas({ electronica = true }) {
                           );
                         })}
                         <div className="total-line"><span>Pagos</span><strong>{money(pagosDivididosTotal)}</strong></div>
-                        <div className="mini">{emisionDivision === 'UNA' ? 'Los pagos deben cubrir el total de la factura.' : 'Cada pago debe cubrir el total de su factura.'} Elige el medio con que pagó cada persona.</div>
+                        <div className="mini">{modoDivision === 'IGUALES'
+                          ? 'Los pagos deben sumar el total; si una persona paga más y otra menos, cada factura sale por lo que pagó cada una.'
+                          : emisionDivision === 'UNA' ? 'Los pagos deben cubrir el total de la factura.' : 'Cada pago debe cubrir el total de su factura.'} Elige el medio con que pagó cada persona.</div>
                       </div>
                       <button
                         className="btn btn-green cobro-btn"
                         disabled={procesando === p.id || !mediosActivos.length || !asignacionesCompletas || pagosDivision.length !== nPartes || pagosDivision.some((pago, indice) => {
                           if (!mediosActivos.some((medio) => medio.codigo === pago.formaPago)) return true;
+                          if (!(Number(pago.monto) > 0)) return true;
+                          if (modoDivision === 'IGUALES') return false;
                           const esperado = totalesPartes[indice];
                           return Math.abs((Number(pago.monto) || 0) - esperado) > 0.01;
-                        })}
+                        }) || (modoDivision === 'IGUALES' && Math.abs(pagosDivididosTotal - totalesPartes.reduce((suma, valor) => suma + valor, 0)) >= 1)}
                         onClick={() => facturarDividido(p)}
                       >
                         <Icon name="cash" size={17} /> Dividir y facturar {money(totalesPartes.reduce((suma, valor) => suma + valor, 0))}

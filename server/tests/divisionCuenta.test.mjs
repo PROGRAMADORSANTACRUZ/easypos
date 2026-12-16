@@ -40,6 +40,14 @@ test('reparte subtotal, IVA y propina en partes iguales sin perder centavos ni c
   assert.deepEqual(partes.map((parte) => parte.propina), [0.33, 0.33, 0.34]);
 });
 
+test('partes iguales con pagos distintos: cada parte se factura por lo que pagó cada persona', () => {
+  const partes = crearPartesPedido(pedido, {
+    modo: 'IGUALES', cantidadPartes: 3, electronica: true, propina: 0, pesos: [10, 15, 5],
+  });
+  assert.deepEqual(partes.map((parte) => parte.total), [10, 15, 5]);
+  assert.equal(partes.reduce((suma, parte) => suma + parte.lineas[0].cantidad, 0), 3);
+});
+
 test('reparte productos por cantidades y conserva el importe total', () => {
   const partes = crearPartesPedido(pedido, {
     modo: 'PRODUCTOS',
