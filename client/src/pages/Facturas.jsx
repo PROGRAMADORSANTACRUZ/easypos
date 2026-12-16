@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
-import { MAX_DOCUMENTO, soloDigitos } from '../documento.js';
+import { soloDigitos } from '../documento.js';
+import ClienteFormModal from '../components/ClienteFormModal.jsx';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
 import { agotado, etiquetaStock } from '../stockVenta.js';
 import { Icon } from '../icons.jsx';
@@ -487,40 +488,13 @@ export function labelPago(mixto, metodoSimple, metodo2, monto2, total) {
 }
 
 // Tipos de documento (DIAN) para el alta rápida de clientes.
-const TIPOS_DOC = [
-  { value: 'CC', label: 'Cédula de ciudadanía' },
-  { value: 'CE', label: 'Cédula de extranjería' },
-  { value: 'CDV', label: 'Cédula DV' },
-  { value: 'IE', label: 'Definido para información exógena' },
-  { value: 'NIT', label: 'Número de identificación tributaria (NIT)' },
-  { value: 'OT', label: 'Otros' },
-  { value: 'PPT', label: 'Permiso de protección temporal' },
-  { value: 'TI', label: 'Tarjeta de identidad' },
-];
-
-// Selector de cliente con búsqueda. Muestra "Consumidor Final" por defecto.
-// Permite crear un cliente nuevo desde una ventana flotante cuando no existe.
+// Selector de cliente con b?squeda. Muestra "Consumidor Final" por defecto.
+// "Crear cliente" abre el mismo formulario del m?dulo Clientes (con b?squeda y env?o a Siesa).
 function ClientePicker({ clientes, value, onChange, onCreated }) {
-  const notify = useToast();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [creando, setCreando] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const nuevoVacio = {
-    tipoDocumento: 'CC',
-    numeroDocumento: '',
-    persona: 'NATURAL',
-    razonSocial: '',
-    primerNombre: '',
-    segundoNombre: '',
-    primerApellido: '',
-    segundoApellido: '',
-    direccion: '',
-    barrio: '',
-    telefono: '',
-    email: '',
-  };
-  const [nuevo, setNuevo] = useState(nuevoVacio);
+  const [documentoNuevo, setDocumentoNuevo] = useState('');
 
   const sel = clientes.find((c) => String(c.id) === String(value));
   const filtro = q.trim().toLowerCase();
@@ -532,55 +506,26 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
       )
     : clientes;
 
-  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` · ${sel.documento}` : ''}` : 'Consumidor Final';
+  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` ? ${sel.documento}` : ''}` : 'Consumidor Final';
 
-  // Abre la ventana flotante tomando como documento lo escrito en la búsqueda.
+  // Abre el formulario tomando como documento lo escrito en la b?squeda.
   const abrirCrear = () => {
-    setNuevo({ ...nuevoVacio, numeroDocumento: soloDigitos(q) });
+    setDocumentoNuevo(soloDigitos(q));
+    setOpen(false);
     setCreando(true);
   };
 
-  const guardarNuevo = async (e) => {
-    e.preventDefault();
-    const esJuridica = nuevo.persona === 'JURIDICA';
-    const nombres = [nuevo.primerNombre, nuevo.segundoNombre].map((s) => s.trim()).filter(Boolean).join(' ');
-    const apellidos = [nuevo.primerApellido, nuevo.segundoApellido].map((s) => s.trim()).filter(Boolean).join(' ');
-    if (esJuridica && !nuevo.razonSocial.trim()) return notify('Indica la razón social', 'err');
-    if (!esJuridica && !nombres && !apellidos) return notify('Indica nombres y apellidos', 'err');
-    if (nuevo.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nuevo.email.trim())) return notify('Correo inválido', 'err');
-    setGuardando(true);
-    try {
-      const creado = await api.post('/clientes', {
-        tipoDocumento: nuevo.tipoDocumento,
-        numeroDocumento: nuevo.numeroDocumento.trim() || undefined,
-        documento: nuevo.numeroDocumento.trim() || undefined,
-        razonSocial: esJuridica ? nuevo.razonSocial.trim() : undefined,
-        nombres: esJuridica ? undefined : nombres,
-        apellidos: esJuridica ? undefined : apellidos,
-        direccion: nuevo.direccion.trim() || undefined,
-        barrio: nuevo.barrio.trim() || undefined,
-        telefono: nuevo.telefono.trim() || undefined,
-        email: nuevo.email.trim() || undefined,
-      });
-      notify('Cliente creado');
-      if (onCreated) await onCreated();
-      onChange(String(creado.id));
-      setCreando(false);
-      setOpen(false);
-      setQ('');
-      setNuevo(nuevoVacio);
-    } catch (err) {
-      notify(err.message, 'err');
-    } finally {
-      setGuardando(false);
-    }
+  const clienteGuardado = async (cliente) => {
+    if (onCreated) await onCreated();
+    if (cliente?.id) onChange(String(cliente.id));
+    setQ('');
   };
 
   return (
     <div className="cliente-picker">
       <button type="button" className="cliente-picker-btn" onClick={() => setOpen((o) => !o)}>
         <span className="cliente-picker-txt">{etiqueta}</span>
-        <span className="nav-caret" aria-hidden>▾</span>
+        <span className="nav-caret" aria-hidden>?</span>
       </button>
       {open && (
         <>
@@ -589,7 +534,7 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
             <input
               autoFocus
               className="cliente-picker-search"
-              placeholder="Buscar por nombre o documento…"
+              placeholder="Buscar por nombre o documento?"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -602,125 +547,24 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
                   onClick={() => { onChange(String(c.id)); setOpen(false); setQ(''); }}
                 >
                   <span style={{ fontWeight: 600 }}>{c.nombre}</span>
-                  {c.documento && <span className="mini"> · {c.documento}</span>}
+                  {c.documento && <span className="mini"> ? {c.documento}</span>}
                 </button>
               ))}
               {lista.length === 0 && <div className="empty" style={{ padding: 10 }}>Sin resultados</div>}
             </div>
-            {q.trim().length >= 6 ? (
-              <button type="button" className="cliente-picker-crear" onClick={abrirCrear}>
-                <Icon name="add" size={15} /> Crear cliente
-              </button>
-            ) : (
-              <div className="mini" style={{ padding: '8px 4px 2px', textAlign: 'center', opacity: .7 }}>
-                Escribe al menos 6 caracteres para crear un cliente
-              </div>
-            )}
+            <button type="button" className="cliente-picker-crear" onClick={abrirCrear}>
+              <Icon name="add" size={15} /> Crear cliente
+            </button>
           </div>
         </>
       )}
 
       {creando && (
-        <div className="modal-overlay" {...overlayCierre(() => !guardando && setCreando(false))}>
-          <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <Icon name="add" size={18} /> Nuevo cliente
-              </h3>
-              <button className="btn btn-sm" title="Cerrar" onClick={() => setCreando(false)}><Icon name="close" size={18} /></button>
-            </div>
-            <form onSubmit={guardarNuevo}>
-              <div className="grid form-2col" style={{ gap: 12 }}>
-                <div className="field">
-                  <label>NIT o Cédula</label>
-                  <input
-                    value={nuevo.numeroDocumento}
-                    onChange={(e) => setNuevo({ ...nuevo, numeroDocumento: soloDigitos(e.target.value) })}
-                    inputMode="numeric"
-                    maxLength={MAX_DOCUMENTO}
-                    placeholder="Solo números"
-                  />
-                </div>
-                <div className="field">
-                  <label>Tipo de ID</label>
-                  <select value={nuevo.tipoDocumento} onChange={(e) => setNuevo({ ...nuevo, tipoDocumento: e.target.value })}>
-                    {TIPOS_DOC.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="field" style={{ marginTop: 4 }}>
-                <label>Tipo de persona</label>
-                <div style={{ display: 'flex', gap: 16, marginTop: 4 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 400 }}>
-                    <input type="radio" name="persona" checked={nuevo.persona === 'NATURAL'} onChange={() => setNuevo({ ...nuevo, persona: 'NATURAL' })} />
-                    Persona natural
-                  </label>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 400 }}>
-                    <input type="radio" name="persona" checked={nuevo.persona === 'JURIDICA'} onChange={() => setNuevo({ ...nuevo, persona: 'JURIDICA' })} />
-                    Persona jurídica
-                  </label>
-                </div>
-              </div>
-
-              {nuevo.persona === 'JURIDICA' ? (
-                <div className="field">
-                  <label>Razón social</label>
-                  <input value={nuevo.razonSocial} onChange={(e) => setNuevo({ ...nuevo, razonSocial: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Razón social" />
-                </div>
-              ) : (
-                <>
-                  <div className="grid form-2col" style={{ gap: 12 }}>
-                    <div className="field">
-                      <label>Primer nombre</label>
-                      <input value={nuevo.primerNombre} onChange={(e) => setNuevo({ ...nuevo, primerNombre: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Primer nombre" />
-                    </div>
-                    <div className="field">
-                      <label>Segundo nombre</label>
-                      <input value={nuevo.segundoNombre} onChange={(e) => setNuevo({ ...nuevo, segundoNombre: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Segundo nombre" />
-                    </div>
-                  </div>
-                  <div className="grid form-2col" style={{ gap: 12 }}>
-                    <div className="field">
-                      <label>Primer apellido</label>
-                      <input value={nuevo.primerApellido} onChange={(e) => setNuevo({ ...nuevo, primerApellido: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Primer apellido" />
-                    </div>
-                    <div className="field">
-                      <label>Segundo apellido</label>
-                      <input value={nuevo.segundoApellido} onChange={(e) => setNuevo({ ...nuevo, segundoApellido: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Segundo apellido" />
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="grid form-2col" style={{ gap: 12 }}>
-                <div className="field">
-                  <label>Dirección</label>
-                  <input value={nuevo.direccion} onChange={(e) => setNuevo({ ...nuevo, direccion: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Dirección" />
-                </div>
-                <div className="field">
-                  <label>Barrio</label>
-                  <input value={nuevo.barrio} onChange={(e) => setNuevo({ ...nuevo, barrio: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="Barrio" />
-                </div>
-              </div>
-              <div className="grid form-2col" style={{ gap: 12 }}>
-                <div className="field">
-                  <label>Correo (factura electrónica)</label>
-                  <input type="email" value={nuevo.email} onChange={(e) => setNuevo({ ...nuevo, email: e.target.value.toUpperCase() })} style={{ textTransform: 'uppercase' }} placeholder="CORREO@DOMINIO.COM" />
-                </div>
-                <div className="field">
-                  <label>Teléfono</label>
-                  <input value={nuevo.telefono} onChange={(e) => setNuevo({ ...nuevo, telefono: e.target.value })} placeholder="Teléfono" />
-                </div>
-              </div>
-
-              <div className="modal-foot" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                <button type="button" className="btn" onClick={() => setCreando(false)} disabled={guardando}>Cancelar</button>
-                <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : 'Crear'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ClienteFormModal
+          documentoInicial={documentoNuevo}
+          onClose={() => setCreando(false)}
+          onGuardado={clienteGuardado}
+        />
       )}
     </div>
   );
