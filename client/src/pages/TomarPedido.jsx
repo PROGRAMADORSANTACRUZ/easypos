@@ -225,6 +225,9 @@ export default function TomarPedido() {
   const puedePrefactura = puede('pedidos.prefactura');
   const puedeEditarObservaciones = puede('pedidos.observaciones') && !atiendeOtro;
   const puedeEditarMesa = puede('mesas.editar') && !atiendeOtro;
+  // Otra mesera puede solo AGREGAR productos a una mesa ajena; queda registrado quién los agregó.
+  const puedeSoloAgregar = atiendeOtro && puede('pedidos.editar') && pedido?.tipo === 'MESA';
+  const [agregando, setAgregando] = useState(false);
   const [cancelados, setCancelados] = useState([]); // productos quitados del pedido (historial)
   const [solicitudesMesa00, setSolicitudesMesa00] = useState([]);
   const [cantidadesMoverMesa00, setCantidadesMoverMesa00] = useState({});
@@ -402,6 +405,8 @@ export default function TomarPedido() {
         cantidadMesa00: it.cantidadMesa00 || 0,
         precioUnit: it.precioUnit,
         notas: it.notas || '',
+        agregadoPorId: it.agregadoPorId || null,
+        agregadoPorNombre: it.agregadoPorNombre || '',
       }));
     }
     return carrito.flatMap((c, carritoIndex) => (c.cancelado ? [] : [{
@@ -427,9 +432,10 @@ export default function TomarPedido() {
 
   const subtotal = items.reduce((s, it) => s + it.precioUnit * it.cantidad, 0);
   const puedeEditar = !pedido ? puedeCrearPedido : editando && puedeEditarPedido;
+  const puedeAgregarProductos = puedeEditar || (agregando && puedeSoloAgregar);
 
   const agregarProducto = async (producto) => {
-    if (!puedeEditar) return;
+    if (!puedeAgregarProductos) return;
     if (agotado(producto)) {
       notify(`${producto.nombre} sin inventario`, 'err');
       return;
@@ -589,10 +595,38 @@ export default function TomarPedido() {
     setEditando(true);
   };
 
+  // Mesa ajena: solo agregar productos y avisar a cocina/facturación lo agregado.
+  const entrarAgregar = () => {
+    setSnapshot(items.map((it) => ({ nombre: it.nombre, cantidad: it.cantidad })));
+    setAgregando(true);
+  };
+
+  const enviarAgregados = async () => {
+    const cambios = calcularCambios();
+    if (!cambios) {
+      setAgregando(false);
+      return notify('No agregaste productos');
+    }
+    setProcesando(true);
+    try {
+      const actualizado = await api.post(`/pedidos/${pedido.id}/reenviar`, { cambios });
+      setPedido(actualizado);
+      setAgregando(false);
+      imprimirComanda(actualizado, { reimpresion: true, cambios: `${cambios} (agregado por ${user?.nombre || ''})` });
+      notify('Productos agregados y enviados');
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setProcesando(false);
+    }
+  };
+
   // Calcula qué cambió respecto al snapshot y arma el texto del log
   const calcularCambios = () => {
-    const antes = new Map(snapshot.map((s) => [s.nombre, s.cantidad]));
-    const ahora = new Map(items.map((it) => [it.nombre, it.cantidad]));
+    // Suma por producto: el mismo producto puede ir en varias lineas (ej. lo agrego otra mesera).
+    const sumar = (lista) => lista.reduce((mapa, it) => mapa.set(it.nombre, (mapa.get(it.nombre) || 0) + it.cantidad), new Map());
+    const antes = sumar(snapshot);
+    const ahora = sumar(items);
     const cambios = [];
     for (const [nombre, cant] of ahora) {
       const prev = antes.get(nombre);
@@ -723,7 +757,7 @@ export default function TomarPedido() {
             <p className="mini" role="status">Entregado: {new Date(estadoEntrega.entrega.fecha).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}
               {estadoEntrega.entrega.usuarioNombre ? ` · ${estadoEntrega.entrega.usuarioNombre}` : ''}</p>
           )}
-          {atiendeOtro && <p className="mini" role="status">Esta mesa la atiende {pedido.mesera?.nombre || pedido.usuario?.nombre}; solo puedes consultarla.</p>}
+          {atiendeOtro && <p className="mini" role="status">Esta mesa la atiende {pedido.mesera?.nombre || pedido.usuario?.nombre}; {puedeSoloAgregar ? 'solo puedes agregar productos (queda registrado a tu nombre).' : 'solo puedes consultarla.'}</p>}
           {errorEntrega && <p className="mini" role="alert">{errorEntrega}</p>}
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -780,7 +814,7 @@ export default function TomarPedido() {
                   key={p.id}
                   className={`producto-card${p.foto ? ' con-foto' : ''} ${agotado(p) ? 'agotado' : ''}`}
                   onClick={() => agregarProducto(p)}
-                  disabled={agotado(p) || !puedeEditar}
+                  disabled={agotado(p) || !puedeAgregarProductos}
                 >
                   {p.foto && <img src={p.foto} alt={p.nombre} className="pc-foto" />}
                   <div className="pc-cat">{p.categoria?.nombre || 'Sin categoría'}</div>
@@ -825,6 +859,9 @@ export default function TomarPedido() {
                         {esLlevar(it.notas) && it.carritoIndex == null && <span className="badge-llevar" style={{ marginLeft: 6 }}>LLEVAR</span>}
                       </div>
                       <div className="mini">{money(it.precioUnit)} c/u</div>
+                      {it.agregadoPorNombre && pedido && it.agregadoPorId !== pedido.usuarioId && (
+                        <div className="mini" style={{ color: 'var(--orange, #f59e0b)' }}>Agregado por {it.agregadoPorNombre}</div>
+                      )}
                       {it.cantidadMesa00 > 0 && <span className="badge blue">Mesa 00 · {it.cantidadMesa00}</span>}
                       {it.carritoIndex != null && puedeEditarObservaciones ? (
                         <input
@@ -953,6 +990,10 @@ export default function TomarPedido() {
                 )}
                 {puedeCrearPedido && <button className="btn btn-green" style={{ flex: 1 }} disabled={procesando} onClick={enviarPedido}>Enviar pedido</button>}
               </>
+            ) : agregando && puedeSoloAgregar ? (
+              <button className="btn btn-green" style={{ flex: 1 }} disabled={procesando} onClick={enviarAgregados}>
+                <Icon name="reload" size={16} /> Enviar productos agregados
+              </button>
             ) : editando && puedeEditarPedido ? (
               <button className="btn btn-green" style={{ flex: 1 }} disabled={procesando} onClick={reenviarPedido}>
                 <Icon name="reload" size={16} /> Reenviar pedido
@@ -966,6 +1007,9 @@ export default function TomarPedido() {
               <>
                 {puedeEditarPedido && <button className="btn btn-primary" style={{ flex: 1 }} onClick={entrarEdicion}>
                   <Icon name="edit" size={16} /> Editar pedido
+                </button>}
+                {puedeSoloAgregar && <button className="btn btn-primary" style={{ flex: 1 }} onClick={entrarAgregar}>
+                  <Icon name="add" size={16} /> Agregar productos
                 </button>}
                 {puedeEditarObservaciones && <button className="btn" style={{ flex: 1 }} onClick={() => setEditandoObservaciones(true)}>
                   Editar observaciones

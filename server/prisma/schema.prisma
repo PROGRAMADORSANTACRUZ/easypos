@@ -703,6 +703,10 @@ model PedidoItem {
   cantidadMesa00 Int  @default(0)
   precioUnit Float
   notas      String?
+  // Quien agrego la linea (trazabilidad cuando otra mesera agrega productos a una mesa ajena).
+  agregadoPorId     String?   @db.Uuid
+  agregadoPorNombre String?   @db.VarChar(100)
+  agregadoEn        DateTime? @default(now())
 }
 
 model StockMesa00 {

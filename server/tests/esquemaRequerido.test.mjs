@@ -33,7 +33,7 @@ test('al arrancar crea las tablas y permisos de impresoras y devoluciones, y se 
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
-    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP); CREATE TABLE "VentaCongelada" ("id" UUID PRIMARY KEY); CREATE TABLE "Pedido" ("id" INT PRIMARY KEY);
+    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP); CREATE TABLE "VentaCongelada" ("id" UUID PRIMARY KEY); CREATE TABLE "Pedido" ("id" INT PRIMARY KEY); CREATE TABLE "PedidoItem" ("id" INT PRIMARY KEY);
     ${tablasFacturas}
     INSERT INTO "Rol" (nombre) VALUES ('ADMIN'), ('CAJERO'), ('MESERO');
     INSERT INTO "AperturasCaja" VALUES ('00000000-0000-0000-0000-000000000002', 'CERRADA', '2026-12-02', '2026-12-02 20:00'),
@@ -67,7 +67,7 @@ test('copia las devoluciones ya registradas a la tabla de su factura y su detall
     CREATE TABLE "Promociones" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "TiposDocumento" ("Id" UUID PRIMARY KEY);
     CREATE TABLE "Usuarios" ("Id" UUID PRIMARY KEY);
-    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP); CREATE TABLE "VentaCongelada" ("id" UUID PRIMARY KEY); CREATE TABLE "Pedido" ("id" INT PRIMARY KEY);
+    CREATE TABLE "AperturasCaja" ("Id" UUID PRIMARY KEY, "Estado" TEXT, "FechaApertura" TIMESTAMP, "FechaCierre" TIMESTAMP); CREATE TABLE "VentaCongelada" ("id" UUID PRIMARY KEY); CREATE TABLE "Pedido" ("id" INT PRIMARY KEY); CREATE TABLE "PedidoItem" ("id" INT PRIMARY KEY);
     ${tablasFacturas}`);
   const cliente = { $executeRawUnsafe: (sql) => db.exec(sql) };
   const silencioso = { log() {}, error() {} };

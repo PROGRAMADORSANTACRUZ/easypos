@@ -30,6 +30,25 @@ const exigirResponsable = wrap(async (req, res, next) => {
   return res.status(403).json({ error: `Esta mesa la atiende ${pedido.usuario?.nombre || 'otro usuario'}; solo esa persona puede modificarla` });
 });
 
+// Otra mesera puede AGREGAR productos a una mesa ajena (no quitar ni cambiar): queda marcado para registrar quien agrega.
+// Texto de cambios del reenvio ("+ X x1; Y 2→3; − Z"): solo vale si nada se quita ni baja de cantidad.
+export function soloAgrega(texto) {
+  return String(texto || '').split(';').map((parte) => parte.trim()).filter(Boolean).every((parte) => {
+    if (parte.startsWith('−') || parte.startsWith('- ')) return false;
+    const cambio = parte.match(/(\d+)→(\d+)$/);
+    return !cambio || Number(cambio[2]) > Number(cambio[1]);
+  });
+}
+const permitirAgregarAjeno = wrap(async (req, res, next) => {
+  const pedido = await prisma.pedido.findUnique({
+    where: { id: Number(req.params.id) },
+    select: { tipo: true, estado: true, usuarioId: true },
+  });
+  req.agregaEnMesaAjena = Boolean(pedido && pedido.tipo === 'MESA' && pedido.estado === 'ABIERTO' && pedido.usuarioId
+    && pedido.usuarioId !== req.usuario?.id && !req.usuario?.roles?.includes('ADMIN'));
+  return next();
+});
+
 // Estados posibles del seguimiento de entrega a domicilio (en orden)
 const ESTADOS_ENTREGA = ['RECIBIDO', 'EN_PREPARACION', 'EN_CAMINO', 'ENTREGADO', 'CANCELADO'];
 // Documentos del consumidor final (DIAN): un solo cliente compartido.
@@ -383,6 +402,8 @@ router.post('/', exigirPermiso('pedidos.crear'), wrap(async (req, res) => {
               cantidadMesa00: item.cantidadMesa00,
               precioUnit: precioDe(item.productoId),
               notas: item.notas || null,
+              agregadoPorId: req.usuario.id,
+              agregadoPorNombre: req.usuario.nombre ? String(req.usuario.nombre).slice(0, 100) : null,
             })),
           },
         },
@@ -605,7 +626,7 @@ router.post('/:id/ubicacion', exigirPermiso('repartidor.editar'), wrap(async (re
 }));
 
 // Agregar item a un pedido abierto (si ya existe el producto, suma cantidad)
-router.post('/:id/items', exigirPermiso('pedidos.editar'), exigirResponsable, wrap(async (req, res) => {
+router.post('/:id/items', exigirPermiso('pedidos.editar'), permitirAgregarAjeno, wrap(async (req, res) => {
   const { productoId, cantidad, notas } = req.body;
   const pedidoId = Number(req.params.id);
   const producto = await prisma.producto.findUnique({ where: { id: String(productoId) }, include: { componentes: true, categoria: true } });
@@ -628,10 +649,11 @@ router.post('/:id/items', exigirPermiso('pedidos.editar'), exigirResponsable, wr
       if (cantidadMesa00 > 0) await descontarStockMesa00(tx, String(productoId), cantidadMesa00);
       await validarStockSuficiente(tx, requeridos);
       // Lo que cocina ya despacho no se reabre: el mismo producto entra como linea nueva si su linea ya esta lista.
+      // Lo que agrega otra mesera siempre va en linea propia, para saber quien lo agrego.
       const listos = await listosDeCocina(tx, pedidoId);
-      const existente = cantidadMesa00 === 0
+      const existente = cantidadMesa00 === 0 && !req.agregaEnMesaAjena
         ? (await tx.pedidoItem.findMany({
-          where: { pedidoId, productoId: String(productoId), cantidadMesa00: 0 },
+          where: { pedidoId, productoId: String(productoId), cantidadMesa00: 0, OR: [{ agregadoPorId: null }, { agregadoPorId: req.usuario?.id || null }] },
           orderBy: { id: 'asc' },
         })).find((item) => !lineaLista(listos, item)) || null
         : null;
@@ -649,6 +671,8 @@ router.post('/:id/items', exigirPermiso('pedidos.editar'), exigirResponsable, wr
             cantidadMesa00,
             precioUnit: producto.precio,
             notas: notas || null,
+            agregadoPorId: req.usuario?.id || null,
+            agregadoPorNombre: req.usuario?.nombre ? String(req.usuario.nombre).slice(0, 100) : null,
           },
         });
       }
@@ -782,12 +806,17 @@ router.put('/:id/observaciones', exigirPermiso('pedidos.observaciones'), exigirR
 
 // Reenviar pedido editado: registra en el log qué cambió
 // body: { cambios: "texto" }
-router.post('/:id/reenviar', exigirPermiso('pedidos.editar'), exigirResponsable, wrap(async (req, res) => {
+router.post('/:id/reenviar', exigirPermiso('pedidos.editar'), permitirAgregarAjeno, wrap(async (req, res) => {
   const id = Number(req.params.id);
   const texto = (req.body?.cambios || '').trim();
-  const { observaciones } = req.body;
+  // En mesa ajena solo se avisa lo agregado (con quien lo agrego); las observaciones no se tocan.
+  if (req.agregaEnMesaAjena && !soloAgrega(texto)) {
+    return res.status(403).json({ error: 'En una mesa que atiende otra persona solo puedes agregar productos' });
+  }
+  const observaciones = req.agregaEnMesaAjena ? undefined : req.body?.observaciones;
   const puedeEditarObservaciones = req.usuario?.permisos?.includes('pedidos.observaciones');
-  const linea = texto ? `[${new Date().toLocaleString('es-CO')}] ${texto}` : null;
+  const textoLinea = texto && req.agregaEnMesaAjena ? `${texto} (agregado por ${req.usuario?.nombre || 'otra mesera'})` : texto;
+  const linea = textoLinea ? `[${new Date().toLocaleString('es-CO')}] ${textoLinea}` : null;
   const pedido = await prisma.$transaction(async (tx) => conEventoPedido(tx, req, id, 'REENVIAR', async (antes) => {
     const cambios = [antes.cambios, linea].filter(Boolean).join('\n');
     const actualizado = await tx.pedido.update({
@@ -803,7 +832,7 @@ router.post('/:id/reenviar', exigirPermiso('pedidos.editar'), exigirResponsable,
     await tx.pedidoMesa.updateMany({ where: { pedidoId: id }, data: { editado: true, cambios: cambios || null } });
     await tx.preparacionCocina.updateMany({ where: { pedidoId: id }, data: { listo: false, fechaListo: null } });
     return actualizado;
-  }, { detalle: texto, resolverAntes: (tx, antes) => estadoAntesDeReenvio(tx, id, antes) }));
+  }, { detalle: textoLinea, resolverAntes: (tx, antes) => estadoAntesDeReenvio(tx, id, antes) }));
   res.json(pedido);
 }));
 
