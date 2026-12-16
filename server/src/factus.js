@@ -292,6 +292,8 @@ export async function crearFacturaFactus(factura) {
   const payload = {
     reference_code: referenceCode,
     numbering_range_id: rangoId,
+    // El correo al cliente lo envia el POS con el PDF de nuestra tirilla (endpoint send-email), no el de Factus.
+    send_email: false,
     payment_details: paymentDetails,
     customer: mapearClienteFactus(factura.cliente),
     items,
@@ -319,6 +321,37 @@ function enCola(tarea) {
   const resultado = colaEnvios.then(tarea, tarea);
   colaEnvios = resultado.catch(() => {});
   return resultado;
+}
+
+// Envia al adquiriente la factura con NUESTRA representacion grafica (PDF en base64); Factus adjunta el XML
+// (AttachedDocument) en el ZIP. Requiere que la factura se haya validado con send_email = false.
+export async function enviarCorreoFacturaFactus(numero, email, pdfBase64) {
+  const payload = { email, pdf_base_64_encoded: pdfBase64 };
+  try {
+    const respuesta = await factusFetch(`/v2/bills/${encodeURIComponent(numero)}/send-email`, { method: 'POST', body: payload });
+    await registrarLogFactus(`CORREO:${numero}`, 'OK', { email }, respuesta, `Enviada a ${email}`);
+    return respuesta;
+  } catch (error) {
+    await registrarLogFactus(`CORREO:${numero}`, 'ERROR', { email }, error.detalle ?? null, motivoRechazoFactus(error));
+    throw error;
+  }
+}
+
+async function registrarLogFactus(tipo, estado, request, response, mensaje) {
+  try {
+    await prisma.logIntegracion.create({
+      data: {
+        sistema: 'FACTUS',
+        tipo: String(tipo).slice(0, 50),
+        estado,
+        request: JSON.stringify(request, null, 2),
+        response: response == null ? null : JSON.stringify(response, null, 2).slice(0, 20000),
+        mensaje: mensaje == null ? null : String(mensaje).slice(0, 500),
+      },
+    });
+  } catch (error) {
+    console.error('Factus: no se pudo registrar el log', tipo, error.message);
+  }
 }
 
 // Firma digital (SignatureValue) del XML validado por la DIAN; Factus no la trae en el JSON de la factura.

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
 import { soloDigitos } from '../documento.js';
 import ClienteFormModal from '../components/ClienteFormModal.jsx';
+import { htmlAPdfBase64 } from '../pdfRecibo.js';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
 import { agotado, etiquetaStock } from '../stockVenta.js';
 import { Icon } from '../icons.jsx';
@@ -85,6 +86,18 @@ export function configurarRecibo(empresa, tipoDoc) {
 // que otra pantalla (ej. Cotizaciones/Factura de venta) use su propio formato configurado.
 export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura', ventana = abrirVentanaVacia()) {
   if (!f) return;
+  escribirEImprimir(ventana, await construirRecibo(f, efectivo, campoFormato));
+}
+
+// Envia al correo del cliente el PDF de NUESTRA tirilla (Factus no envia su representacion grafica).
+export async function enviarFacturaCorreo(f, { email } = {}) {
+  const html = await construirRecibo(f, null, 'formatoFactura');
+  const pdfBase64 = await htmlAPdfBase64(html);
+  return api.post(`/facturas/${f.id}/enviar-correo`, { pdfBase64, ...(email && { email }) });
+}
+
+// HTML de la tirilla de la factura (impresion y PDF para el correo).
+async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   const dt = new Date(f.createdAt);
   const fechaDia = dt.toLocaleDateString('es-CO');
   const horaDia = dt.toLocaleTimeString('es-CO');
@@ -379,7 +392,7 @@ export async function imprimirRecibo(f, efectivo, campoFormato = 'formatoFactura
     </div>
   </body></html>`;
 
-  escribirEImprimir(ventana, html);
+  return html;
 }
 
 // Imprime la pre-cuenta (prefactura) de un pedido con la propina sugerida del 10%
@@ -724,6 +737,7 @@ export default function Facturas({ electronica = true }) {
   const abrirRecogida = () => recogida.abrirManual().catch((e) => notify(e.message, 'err'));
 
   const [reenviando, setReenviando] = useState(null); // id de factura en proceso de reenvio a DIAN
+  const [enviandoCorreo, setEnviandoCorreo] = useState(false);
   const [reenviandoSiesa, setReenviandoSiesa] = useState(null); // id de factura en proceso de reenvio a Siesa
 
   // La fecha del historial y el filtro usan siempre el dia comercial de Colombia.
@@ -893,6 +907,7 @@ export default function Facturas({ electronica = true }) {
       setSel((s) => (s && s.id === actualizada.id ? { ...s, ...actualizada } : s));
       if (actualizada.estadoDIAN === 'PRUEBA') notify('Tipo de documento en modo prueba: la factura no se envía a la DIAN');
       else notify(actualizada.estadoDIAN === 'ACEPTADA' ? 'Factura reportada a la DIAN' : `La DIAN/Factus rechazó el envío: ${actualizada.motivoDian || 'revisa los datos'}`, actualizada.estadoDIAN === 'ACEPTADA' ? 'ok' : 'err');
+      if (actualizada.estadoDIAN === 'ACEPTADA') correoAutomatico(actualizada);
     } catch (e) {
       notify(e.message, 'err');
     } finally {
@@ -924,8 +939,12 @@ export default function Facturas({ electronica = true }) {
         notify('El tipo de documento FEV está en modo prueba: quítelo en Tipos de documento y vuelva a intentar.', 'err');
         return cargar();
       }
-      if (resultado.estadoDIAN === 'ACEPTADA') estado.aceptadas += 1;
-      else {
+      if (resultado.estadoDIAN === 'ACEPTADA') {
+        estado.aceptadas += 1;
+        if (resultado.cliente?.email && resultado.numeroFactus) {
+          try { await enviarFacturaCorreo(resultado); estado.correos = (estado.correos || 0) + 1; } catch { /* la factura ya quedo aceptada; el correo se puede reenviar desde el detalle */ }
+        }
+      } else {
         // Se detiene en la primera que falle: si la siguiente tambien choca (ej. numero ya usado en la DIAN) no tiene sentido seguir.
         setEnvioMasivo(null);
         notify(`Enviadas ${estado.aceptadas}. Se detuvo en ${pendiente.prefijo}-${pendiente.numeroFactura}: ${resultado.motivoDian || resultado.error || 'rechazada'}`, 'err');
@@ -973,6 +992,18 @@ export default function Facturas({ electronica = true }) {
   const totalesPedido = (p) => calcularTotalesPedido(itemsConPromocion(p.items, promociones), electronica);
   const totalPedido = (p) => totalesPedido(p).total;
 
+  // Factura electronica aceptada: el PDF de nuestra tirilla va al correo del cliente (si tiene correo).
+  const correoAutomatico = async (factura) => {
+    const correo = String(factura?.cliente?.email || '').trim();
+    if (!electronica || factura?.estadoDIAN !== 'ACEPTADA' || !factura?.numeroFactus || !correo) return;
+    try {
+      await enviarFacturaCorreo(factura);
+      notify(`Factura enviada al correo ${correo.toLowerCase()}`);
+    } catch (error) {
+      notify(`La factura quedó aceptada, pero no se pudo enviar al correo: ${error.message}`, 'err');
+    }
+  };
+
   const imprimirGenerada = async (factura, efectivo, ventana) => {
     try {
       await imprimirRecibo(factura, efectivo, formatoRecibo, ventana);
@@ -981,6 +1012,7 @@ export default function Facturas({ electronica = true }) {
       ventana?.close();
       notify(`Factura creada, pero no se pudo imprimir: ${error.message}`, 'err');
     }
+    correoAutomatico(factura);
   };
 
   const facturar = async (pedido) => {
@@ -2219,6 +2251,24 @@ export default function Facturas({ electronica = true }) {
               <button className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} onClick={() => imprimirRecibo(sel, sel._recibido != null && sel._recibido !== '' ? { recibido: sel._recibido } : null, formatoRecibo)}>
                 🖨️ Imprimir
               </button>
+              {electronica && sel.estadoDIAN === 'ACEPTADA' && sel.numeroFactus && (
+                <button className="btn" style={{ width: '100%', marginTop: 8 }} disabled={enviandoCorreo} onClick={async () => {
+                  const correo = window.prompt('Correo al que se envía la factura (PDF de la tirilla):', String(sel.cliente?.email || '').toLowerCase());
+                  if (correo == null) return;
+                  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) return notify('Correo inválido', 'err');
+                  setEnviandoCorreo(true);
+                  try {
+                    await enviarFacturaCorreo(sel, { email: correo.trim() });
+                    notify(`Factura enviada a ${correo.trim()}`);
+                  } catch (e) {
+                    notify(e.message, 'err');
+                  } finally {
+                    setEnviandoCorreo(false);
+                  }
+                }}>
+                  {enviandoCorreo ? 'Enviando…' : '✉️ Enviar al correo'}
+                </button>
+              )}
               {!sel.credito && sel.apertura?.estado !== 'CERRADA' && (
                 <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={async () => {
                   try { setFormasPagoMaestro(await api.get('/formas-pago')); } catch (e) { return notify(e.message, 'err'); }

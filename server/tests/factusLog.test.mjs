@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantStorage } from '../src/prisma.js';
-import { crearFacturaFactus, obtenerFirmaFactus } from '../src/factus.js';
+import { crearFacturaFactus, enviarCorreoFacturaFactus, obtenerFirmaFactus } from '../src/factus.js';
 
 test('antes de enviar fija el consecutivo del rango en Factus con el numero de la factura del POS', async () => {
   const llamadas = [];
@@ -34,6 +34,23 @@ test('antes de enviar fija el consecutivo del rango en Factus con el numero de l
   assert.deepEqual(sinToken[0], ['PATCH', '/v2/numbering-ranges/4060/current', { current: 150 }]);
   assert.equal(sinToken[1][1], '/v2/bills/validate');
   assert.equal(sinToken[1][2].numbering_range_id, 4060);
+});
+
+test('envia al cliente el PDF de nuestra tirilla por el endpoint send-email de Factus', async () => {
+  const llamadas = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, opciones = {}) => {
+    const esToken = String(url).includes('/oauth/token');
+    llamadas.push([opciones.method || 'GET', String(url).replace(/^https?:\/\/[^/]+/, ''), !esToken && opciones.body ? JSON.parse(opciones.body) : null]);
+    return new Response(JSON.stringify(esToken ? { access_token: 't', expires_in: 3600 } : { status: 'OK' }), { status: 200 });
+  };
+  try {
+    await tenantStorage.run({ logIntegracion: { create: async () => ({}) } }, () => enviarCorreoFacturaFactus('RM1C5', 'cliente@correo.com', 'JVBERi0x'));
+  } finally {
+    globalThis.fetch = original;
+  }
+  const envio = llamadas.find(([, ruta]) => ruta.includes('send-email'));
+  assert.deepEqual(envio, ['POST', '/v2/bills/RM1C5/send-email', { email: 'cliente@correo.com', pdf_base_64_encoded: 'JVBERi0x' }]);
 });
 
 test('lee la firma digital (SignatureValue) del XML que entrega Factus', async () => {

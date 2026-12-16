@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
-import { crearFacturaFactus, factusFetch, motivoRechazoFactus, obtenerFirmaFactus } from '../factus.js';
+import { crearFacturaFactus, enviarCorreoFacturaFactus, factusFetch, motivoRechazoFactus, obtenerFirmaFactus } from '../factus.js';
 import { intentarEnvioVentaSiesa } from '../siesaVentas.js';
 import { reservarNumeroDocumento } from '../numeracionDocumentos.js';
 import { centroPermitido, filtroParesCentros } from '../centrosUsuario.js';
@@ -493,6 +493,31 @@ router.post('/:id/validacion-dian', wrap(async (req, res) => {
     where: { id: factura.id }, data: datos, select: { fechaAceptacion: true, firmaDigital: true },
   });
   res.json(actualizada);
+}));
+
+// Envia al correo del cliente la factura electronica con el PDF de nuestra tirilla (body: { pdfBase64, email? }).
+router.post('/:id/enviar-correo', wrap(async (req, res) => {
+  const factura = await prisma.factura.findFirst({
+    where: { id: String(req.params.id), AND: [filtroCentrosUsuario(req.usuario)] },
+    select: { id: true, numeroFactus: true, estadoDIAN: true, cliente: { select: { email: true } } },
+  });
+  if (!factura) return res.status(404).json({ error: 'Factura no encontrada' });
+  if (factura.estadoDIAN !== 'ACEPTADA' || !factura.numeroFactus) {
+    return res.status(409).json({ error: 'La factura aún no está aceptada por la DIAN' });
+  }
+  const email = String(req.body?.email || factura.cliente?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'El cliente no tiene un correo válido' });
+  const pdfBase64 = String(req.body?.pdfBase64 || '');
+  if (!pdfBase64 || !/^[A-Za-z0-9+/=]+$/.test(pdfBase64) || !Buffer.from(pdfBase64, 'base64').subarray(0, 5).toString('latin1').startsWith('%PDF')) {
+    return res.status(400).json({ error: 'El PDF de la factura no es válido' });
+  }
+  try {
+    await enviarCorreoFacturaFactus(factura.numeroFactus, email, pdfBase64);
+  } catch (error) {
+    return res.status(502).json({ error: `Factus no envió el correo: ${motivoRechazoFactus(error)}` });
+  }
+  await auditar({ req, accion: 'EDITAR', entidad: 'factura', entidadId: factura.id, detalle: `Correo de la factura a ${email}` });
+  res.json({ ok: true, email });
 }));
 
 // Reintenta el envío a Siesa de una factura (electrónica o de venta) cuyo envío automático falló.
