@@ -187,7 +187,7 @@ async function calcularCuadre(apertura) {
   const movimientos = await prisma.movimientoCaja.findMany({
     where: { aperturaId: apertura.id },
     include: {
-      usuario: { select: { usuario: true } },
+      usuario: { select: { usuario: true, nombre: true } },
       cuentaContable: { select: { codigo: true, nombre: true } },
     },
     orderBy: { fecha: 'desc' },

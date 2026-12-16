@@ -72,10 +72,10 @@ function ClienteBuscador({ clientes, value, onChange }) {
 const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
 
 // Imprime un comprobante de cortesia en formato ticket (documento interno, no es factura).
-function imprimirCortesia(cortesia) {
-  imprimirCortesiaAsync(cortesia);
+function imprimirCortesia(cortesia, { reimpresion = false } = {}) {
+  imprimirCortesiaAsync(cortesia, reimpresion);
 }
-async function imprimirCortesiaAsync(cortesia) {
+async function imprimirCortesiaAsync(cortesia, reimpresion = false) {
   if (!cortesia) return;
   const ventana = abrirVentanaVacia(); // debe abrirse ya (sincrono) para que el navegador no bloquee el popup
   const fecha = new Date(cortesia.createdAt || Date.now()).toLocaleString('es-CO');
@@ -105,6 +105,7 @@ async function imprimirCortesiaAsync(cortesia) {
     .pie { text-align: center; margin-top: 8px; font-size: 10px; }
   </style></head><body>
     <div class="titulo">Cortesía<br>${esc(cortesia.numero)}</div>
+    ${reimpresion ? '<div class="nota">*** REIMPRESIÓN ***</div>' : ''}
     <div class="meta">
       <div><b>Cliente:</b> ${esc(cortesia.cliente?.nombre || 'N/A')}</div>
       ${cortesia.motivo ? `<div><b>Motivo:</b> ${esc(cortesia.motivo)}</div>` : ''}
@@ -336,8 +337,8 @@ export default function Cortesias() {
                   <td className="mini">{c.motivo || '—'}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600 }}>{money(c.subtotal)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button type="button" className="btn btn-sm" onClick={() => imprimirCortesia(c)}>
-                      <Icon name="receipt" size={14} /> Imprimir
+                    <button type="button" className="btn btn-sm" onClick={() => imprimirCortesia(c, { reimpresion: true })}>
+                      <Icon name="receipt" size={14} /> Reimprimir
                     </button>
                   </td>
                 </tr>

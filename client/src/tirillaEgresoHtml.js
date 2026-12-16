@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>':
 const zona = { timeZone: 'America/Bogota' };
 
 // m: movimiento devuelto al registrarlo ({ tipo, monto, motivo, fecha, usuario, cuentaContable, apertura, totalTipoTurno, cantidadTipoTurno }).
-export function htmlTirillaEgreso(m, { empresa = null, estilo = '' } = {}) {
+export function htmlTirillaEgreso(m, { empresa = null, estilo = '', reimpresion = false } = {}) {
   const nombreEmpresa = empresa?.nombreComercial || empresa?.razonSocial || MARCA.nombre || '';
   const fecha = new Date(m.fecha || Date.now());
   const linea = (etiqueta, valor, clase = '') => `<div class="tot ${clase}"><span>${etiqueta}</span><span>${valor}</span></div>`;
@@ -28,6 +28,7 @@ export function htmlTirillaEgreso(m, { empresa = null, estilo = '' } = {}) {
     <div class="marca">${esc(nombreEmpresa)}</div>
     ${empresa?.nit ? `<div class="sub">NIT ${esc(empresa.nit)}</div>` : ''}
     <div class="doc">${titulo}</div>
+    ${reimpresion ? '<div class="sub">*** REIMPRESIÓN ***</div>' : ''}
     <div class="info">
       <div><b>Usuario:</b> ${esc(String(m.usuario?.nombre || m.usuario?.usuario || '').toUpperCase())}</div>
       ${m.apertura?.caja?.nombre ? `<div><b>Caja:</b> ${esc(m.apertura.caja.nombre)}</div>` : ''}

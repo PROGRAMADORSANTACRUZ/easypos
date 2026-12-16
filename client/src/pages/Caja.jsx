@@ -147,6 +147,19 @@ export default function Caja() {
   };
 
   const cerrar = (ap) => setCerrando(ap);
+  const imprimirEgreso = (ventana, movimiento, opciones = {}) => Promise.all([api.get('/empresa').catch(() => null), formatoDe('formatoFactura')])
+    .then(([empresa, formato]) => escribirEImprimir(ventana, htmlTirillaEgreso(movimiento, { empresa, estilo: estiloPagina(formato), ...opciones })));
+  // Reimpresion de un egreso del historial: el total del turno se cuenta hasta ese egreso.
+  const reimprimirEgreso = (ap, movimiento, movimientos) => {
+    const ventana = abrirVentanaVacia();
+    const hasta = movimientos.filter((m) => m.tipo === 'EGRESO' && new Date(m.fecha) <= new Date(movimiento.fecha));
+    imprimirEgreso(ventana, {
+      ...movimiento,
+      apertura: { caja: { nombre: ap.caja?.nombre } },
+      totalTipoTurno: hasta.reduce((suma, m) => suma + (Number(m.monto) || 0), 0),
+      cantidadTipoTurno: hasta.length,
+    }, { reimpresion: true }).catch((err) => { ventana?.close?.(); notify(`No se pudo reimprimir: ${err.message}`, 'err'); });
+  };
   const registrarMovimiento = async (e) => {
     e.preventDefault();
     if (!turnoAbierto) return;
@@ -162,8 +175,7 @@ export default function Caja() {
       });
       notify(`${tipoMovimiento === 'INGRESO' ? 'Ingreso' : 'Egreso'} registrado`);
       if (ventana) {
-        Promise.all([api.get('/empresa').catch(() => null), formatoDe('formatoFactura')])
-          .then(([empresa, formato]) => escribirEImprimir(ventana, htmlTirillaEgreso(movimiento, { empresa, estilo: estiloPagina(formato) })))
+        imprimirEgreso(ventana, movimiento)
           .catch((err) => { ventana.close?.(); notify(`El egreso quedó registrado, pero no se pudo imprimir la tirilla: ${err.message}`, 'err'); });
       }
       setTipoMovimiento(null);
@@ -373,7 +385,7 @@ export default function Caja() {
                       )}
                       {!!cuadresPagos[ap.id]?.movimientos?.length && (
                         <table style={{ marginTop: 12 }}>
-                          <thead><tr><th>Tipo</th><th style={{ textAlign: 'right' }}>Monto</th><th>Cuenta</th><th>Motivo</th><th>Usuario</th><th>Fecha</th></tr></thead>
+                          <thead><tr><th>Tipo</th><th style={{ textAlign: 'right' }}>Monto</th><th>Cuenta</th><th>Motivo</th><th>Usuario</th><th>Fecha</th><th></th></tr></thead>
                           <tbody>{cuadresPagos[ap.id].movimientos.map((movimiento) => (
                             <tr key={movimiento.id}>
                               <td>{movimiento.tipo}</td>
@@ -382,6 +394,13 @@ export default function Caja() {
                               <td>{movimiento.motivo}</td>
                               <td>{movimiento.usuario?.usuario || '—'}</td>
                               <td className="mini">{fmt(movimiento.fecha)}</td>
+                              <td>
+                                {movimiento.tipo === 'EGRESO' && (
+                                  <button type="button" className="btn btn-sm" title="Reimprimir tirilla del egreso" onClick={() => reimprimirEgreso(ap, movimiento, cuadresPagos[ap.id].movimientos)}>
+                                    <Icon name="receipt" size={14} /> Reimprimir
+                                  </button>
+                                )}
+                              </td>
                             </tr>
                           ))}</tbody>
                         </table>
