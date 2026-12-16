@@ -569,12 +569,15 @@ router.post('/:id/movimientos', wrap(async (req, res) => {
   const movimiento = await prisma.movimientoCaja.create({
     data: { aperturaId: apertura.id, usuarioId: req.usuario.id, cuentaContableId, tipo, monto, motivo },
     include: {
-      usuario: { select: { usuario: true } },
+      usuario: { select: { usuario: true, nombre: true } },
       cuentaContable: { select: { codigo: true, nombre: true } },
+      apertura: { select: { caja: { select: { nombre: true } } } },
     },
   });
   await auditar({ req, accion: 'CREAR', entidad: 'movimiento_caja', entidadId: movimiento.id, detalle: `${tipo} ${monto} • ${motivo}` });
-  res.status(201).json(movimiento);
+  // Para la tirilla del egreso: total de egresos del turno con este incluido.
+  const totales = await prisma.movimientoCaja.aggregate({ where: { aperturaId: apertura.id, tipo }, _sum: { monto: true }, _count: true });
+  res.status(201).json({ ...movimiento, totalTipoTurno: totales._sum.monto || 0, cantidadTipoTurno: totales._count || 0 });
 }));
 
 // Cerrar caja (marca fechaCierre y estado CERRADA)

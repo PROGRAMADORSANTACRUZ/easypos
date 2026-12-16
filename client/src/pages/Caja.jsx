@@ -5,6 +5,8 @@ import { Icon } from '../icons.jsx';
 import { useToast, useAuth } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
 import { imprimirCierreCaja } from '../tirillaCierre.js';
+import { htmlTirillaEgreso } from '../tirillaEgresoHtml.js';
+import { abrirVentanaVacia, escribirEImprimir, estiloPagina, formatoDe } from '../print.js';
 import CruceCierreModal from '../components/CruceCierreModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { PageHeader, Modal, Button, EmptyState, LoadingState } from '../components/ui/index.jsx';
@@ -148,15 +150,22 @@ export default function Caja() {
   const registrarMovimiento = async (e) => {
     e.preventDefault();
     if (!turnoAbierto) return;
+    // La ventana de la tirilla del egreso se abre antes de cualquier await (si no, el navegador la bloquea).
+    const ventana = tipoMovimiento === 'EGRESO' ? abrirVentanaVacia() : null;
     try {
       setGuardandoMovimiento(true);
-      await api.post(`/aperturas/${turnoAbierto.id}/movimientos`, {
+      const movimiento = await api.post(`/aperturas/${turnoAbierto.id}/movimientos`, {
         tipo: tipoMovimiento,
         monto: Number(montoMovimiento),
         motivo: motivoMovimiento.trim(),
         cuentaContableId: tipoMovimiento === 'EGRESO' ? cuentaContableId : null,
       });
       notify(`${tipoMovimiento === 'INGRESO' ? 'Ingreso' : 'Egreso'} registrado`);
+      if (ventana) {
+        Promise.all([api.get('/empresa').catch(() => null), formatoDe('formatoFactura')])
+          .then(([empresa, formato]) => escribirEImprimir(ventana, htmlTirillaEgreso(movimiento, { empresa, estilo: estiloPagina(formato) })))
+          .catch((err) => { ventana.close?.(); notify(`El egreso quedó registrado, pero no se pudo imprimir la tirilla: ${err.message}`, 'err'); });
+      }
       setTipoMovimiento(null);
       setMontoMovimiento('');
       setMotivoMovimiento('');
@@ -173,6 +182,7 @@ export default function Caja() {
         setCuadresPagos((actuales) => ({ ...actuales, [turnoAbierto.id]: cuadre }));
       }
     } catch (err) {
+      ventana?.close?.();
       notify(err.message, 'err');
     } finally {
       setGuardandoMovimiento(false);
