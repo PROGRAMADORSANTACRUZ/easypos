@@ -262,6 +262,8 @@ async function calcularCuadre(apertura) {
     totalEgresos: Math.round(totalEgresos * 100) / 100,
     totalRecogidas: redondear(totalRecogidas),
     efectivoDisponible: redondear(efectivoDisponible),
+    // Efectivo de ventas fuera de la base: los ingresos se cuentan como base (igual que en el cierre).
+    efectivoFueraBase: redondear(totalEfectivo - totalEgresos - totalRecogidas),
     valorEsperado: Math.round(valorEsperado * 100) / 100,
     desglosePagos,
     medios,
@@ -270,13 +272,18 @@ async function calcularCuadre(apertura) {
   };
 }
 
-function estadoRecogida(apertura, cuadre) {
+// La recogida se pide cuando el efectivo FUERA de la base llega al tope (ej. $1.000.000), y es exacta:
+// se recoge el tope y en la caja quedan la base y lo que sobre. Por debajo del tope (recogida voluntaria)
+// se recoge lo que haya fuera de la base.
+export function estadoRecogida(apertura, cuadre) {
   const avisos = Math.min(MAX_AVISOS_RECOGIDA, apertura.avisosRecogida || 0);
-  const requiere = cuadre.efectivoDisponible >= TOPE_RECOGIDA;
+  const fueraBase = redondear(Math.max(0, cuadre.efectivoFueraBase ?? cuadre.efectivoDisponible ?? 0));
+  const requiere = fueraBase >= TOPE_RECOGIDA;
   return {
     tope: TOPE_RECOGIDA,
-    base: apertura.valorInicial || 0,
-    efectivoDisponible: cuadre.efectivoDisponible,
+    base: redondear((apertura.valorInicial || 0) + (cuadre.totalIngresos || 0)),
+    efectivoDisponible: fueraBase,
+    montoRecogida: requiere ? TOPE_RECOGIDA : fueraBase,
     requiere,
     avisos: requiere ? avisos : 0,
     maxAvisos: MAX_AVISOS_RECOGIDA,
@@ -362,10 +369,10 @@ router.post('/:id/recogida/aviso', wrap(async (req, res) => {
     data: { avisosRecogida: { increment: 1 } },
   });
   const actualizada = await prisma.aperturaCaja.findUnique({ where: { id } });
-  res.json(estadoRecogida(actualizada, { efectivoDisponible: estado.efectivoDisponible }));
+  res.json(estadoRecogida(actualizada, { efectivoFueraBase: estado.efectivoDisponible, totalIngresos: estado.base - (ap.valorInicial || 0) }));
 }));
 
-// La recogida se lleva todo el efectivo fuera de la base; el monto lo calcula el servidor.
+// Recogida exacta: el tope si se llego a el (si no, lo que haya fuera de la base); el monto lo calcula el servidor.
 router.post('/:id/recogidas', wrap(async (req, res) => {
   const id = String(req.params.id);
   const ap = await prisma.aperturaCaja.findUnique({ where: { id } });
@@ -374,14 +381,15 @@ router.post('/:id/recogidas', wrap(async (req, res) => {
   const motivo = String(req.body?.motivo || '').trim() || 'Recogida parcial';
   if (motivo.length > 250) return res.status(400).json({ error: 'El motivo admite hasta 250 caracteres' });
   const estado = estadoRecogida(ap, await calcularCuadre(ap));
-  const monto = estado.efectivoDisponible;
+  const monto = estado.montoRecogida;
   if (!(monto > 0)) return res.status(400).json({ error: 'No hay efectivo fuera de la base para recoger.' });
   const movimiento = await prisma.movimientoCaja.create({
     data: { aperturaId: id, usuarioId: req.usuario.id, cuentaContableId: null, tipo: 'RECOGIDA', monto, motivo },
   });
   await prisma.aperturaCaja.updateMany({ where: { id }, data: { avisosRecogida: 0 } });
   await auditar({ req, accion: 'CREAR', entidad: 'movimiento_caja', entidadId: movimiento.id, detalle: `RECOGIDA ${monto} • ${motivo}` });
-  res.status(201).json({ movimiento, ...estadoRecogida({ ...ap, avisosRecogida: 0 }, { efectivoDisponible: 0 }) });
+  const restante = { efectivoFueraBase: estado.efectivoDisponible - monto, totalIngresos: estado.base - (ap.valorInicial || 0) };
+  res.status(201).json({ movimiento, ...estadoRecogida({ ...ap, avisosRecogida: 0 }, restante) });
 }));
 
 // Facturas del turno pagadas con un medio (?metodo=TRE), para revisar diferencias del cierre.

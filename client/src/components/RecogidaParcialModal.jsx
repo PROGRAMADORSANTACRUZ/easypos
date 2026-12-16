@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, money } from '../api.js';
 import { useToast } from '../App.jsx';
 import { Icon } from '../icons.jsx';
 import { Modal, Button } from './ui/index.jsx';
@@ -137,7 +137,11 @@ export default function RecogidaParcialModal({ aperturaId, estado, manual = fals
               {obligatorio ? 'Ya no puedes cancelar: realiza la recogida'
                 : manual && !estado.requiere ? 'Recogida voluntaria de efectivo' : 'Hay que hacer una recogida de efectivo'}
             </div>
-            <div>Retira todo el efectivo de la caja y deja solo la base.</div>
+            <div>
+              {estado.montoRecogida > 0
+                ? <>Retira <b>{money(estado.montoRecogida)}</b> de la caja. Deja la base ({money(estado.base)}){estado.efectivoDisponible > estado.montoRecogida ? ` y ${money(estado.efectivoDisponible - estado.montoRecogida)} de ventas` : ''}.</>
+                : 'Retira el efectivo de ventas y deja solo la base.'}
+            </div>
             {contador && (
               <div className="recogida-aviso-contador">
                 Aviso {estado.avisos} de {estado.maxAvisos}

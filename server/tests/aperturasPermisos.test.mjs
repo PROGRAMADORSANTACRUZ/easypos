@@ -335,14 +335,16 @@ test('avisa tres veces al llegar al tope sin la base y la recogida se lleva todo
   assert.match(sinEfectivo.body.error, /No hay efectivo/);
 
   facturas.push({ metodoPago: 'EFE', cabecera: { total: 2500000, propina: 0, credito: false } });
+  // Recogida exacta: con $2.500.000 fuera de la base se recoge el tope y quedan $1.500.000 (sigue pidiendo otra).
   const grande = await solicitar('POST', '/turno-1/recogidas', {}, 'caja.crear');
   assert.equal(grande.status, 201);
-  assert.equal(movimientos.at(-1).monto, 2500000);
+  assert.equal(movimientos.at(-1).monto, 1000000);
+  assert.deepEqual([grande.body.efectivoDisponible, grande.body.requiere], [1500000, true]);
 
   const cuadre = await solicitar('GET', '/turno-1/cuadre', undefined, 'caja.ver');
-  assert.equal(cuadre.body.totalRecogidas, 3500000);
-  assert.equal(cuadre.body.valorEsperado, 300000);
-  assert.equal(cuadre.body.medios.find((medio) => medio.id === 'EFE').esperado, 0);
+  assert.equal(cuadre.body.totalRecogidas, 2000000);
+  assert.equal(cuadre.body.valorEsperado, 1800000);
+  assert.equal(cuadre.body.medios.find((medio) => medio.id === 'EFE').esperado, 1500000);
   assert.equal(cuadre.body.medios.find((medio) => medio.id === 'QR').esperado, 500000);});
 test('cruza el sobrante de datafono con el faltante de efectivo en un cierre ya hecho, con supervisor', async (t) => {
   const { solicitar, aperturas, db } = await entorno(t);
