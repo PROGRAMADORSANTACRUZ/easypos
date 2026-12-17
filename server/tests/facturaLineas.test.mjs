@@ -67,6 +67,16 @@ test('Factus calcula el mismo total que se cobro: la base sale del total y no de
   assert.deepEqual(ajustarPagosAlTotal([{ amount: '19800.00' }], 21000).map((p) => p.amount), ['19800.00']);
 });
 
+test('cuenta dividida: una linea con valor y cantidad 0 se reporta con la fraccion que le corresponde', () => {
+  const items = mapearItemsFactus([
+    { productoCodigo: 'G1', productoNombre: 'GRANIZADO', cantidad: 0, precioUnitario: 9000, total: 4500, iva: 333.33, producto: null },
+    { productoCodigo: 'A1', productoNombre: 'AGUA', cantidad: 0, precioUnitario: 6000, total: 0, iva: 0, producto: null },
+  ]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].quantity, '0.50');
+  assert.equal(Math.round(Number(items[0].quantity) * Number(items[0].price) * 1.08), 4500);
+});
+
 test('Factus distribuye pagos sobre total mas propina, incluido credito', () => {
   const contado = mapearPagosFactus(
     { total: 21600, propina: 800, metodoPago: 'EFE' },

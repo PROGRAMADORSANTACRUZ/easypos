@@ -142,11 +142,18 @@ function mapearClienteFactus(cliente) {
 
 // Convierte las lineas de FacturaDetalle (con producto incluido) al array "items" de Factus.
 export function mapearItemsFactus(detalle) {
-  return detalle.map((d) => {
+  // Una linea sin valor ni cantidad (ej. al dividir una cuenta en partes) no se reporta: la DIAN no acepta cantidad 0.
+  return detalle.filter((d) => (Number(d.cantidad) || 0) > 0 || (Number(d.total) || 0) > 0).map((d) => {
     const impuesto = d.producto?.impuesto;
     const tipo = String(impuesto?.tipo || '').toUpperCase();
-    const cantidad = Number(d.cantidad) || 0;
     const total = Number(d.total);
+    // Cuenta dividida en partes iguales: una parte puede quedar con valor pero cantidad 0 (1 granizado entre 2).
+    // Se reporta la fraccion que le corresponde (total / precio unitario, ej. 0.5), minimo 0.01.
+    const cantidadLinea = Number(d.cantidad) || 0;
+    const precioLista = Number(d.precioUnitario) || 0;
+    const cantidad = cantidadLinea > 0
+      ? cantidadLinea
+      : Math.max(0.01, Math.round(((precioLista > 0 && Number.isFinite(total) ? total / precioLista : 1)) * 100) / 100);
     const iva = Number(d.iva) || 0;
     const tieneSnapshotImportes = Number.isFinite(total) && Number.isFinite(Number(d.iva)) && cantidad > 0;
     const baseLinea = total - iva;
