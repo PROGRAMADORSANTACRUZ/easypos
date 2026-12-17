@@ -114,9 +114,9 @@ async function formasPagoFactura(factura, pagos) {
 // Datos de "Consumidor Final" cuando la factura no tiene cliente asociado.
 const CLIENTE_GENERICO = {
   identification_document_code: '13',
-  identification: '222222222',
+  identification: '222222222222',
   legal_organization_code: '2',
-  names: 'Consumidor Final',
+  names: 'CONSUMIDOR FINAL',
   address: 'N/A',
   country_code: 'CO',
   municipality_code: '11001', // Bogota D.C. (Factus exige un municipio valido aunque sea generico)
@@ -125,6 +125,8 @@ const CLIENTE_GENERICO = {
 // Convierte un Cliente local al objeto "customer" que exige Factus.
 function mapearClienteFactus(cliente) {
   if (!cliente) return CLIENTE_GENERICO;
+  // Cliente sin documento: se reporta como Consumidor Final, nunca sin identificacion.
+  if (!String(cliente.numeroDocumento || cliente.documento || '').replace(/\D/g, '')) return CLIENTE_GENERICO;
   const esJuridica = cliente.tipoCliente === 'JURIDICA';
   return {
     identification_document_code: DOC_DIAN[cliente.tipoDocumento] || '13',

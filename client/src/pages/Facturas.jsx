@@ -528,7 +528,7 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
       )
     : clientes;
 
-  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` · ${sel.documento}` : ''}` : 'Consumidor Final';
+  const etiqueta = sel ? `${sel.nombre}${sel.documento ? ` · ${sel.documento}` : ''}` : 'CONSUMIDOR FINAL · 222222222222';
 
   // Abre el formulario tomando como documento lo escrito en la búsqueda.
   const abrirCrear = () => {

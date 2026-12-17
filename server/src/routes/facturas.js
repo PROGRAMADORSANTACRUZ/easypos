@@ -66,13 +66,21 @@ function filtroCentrosUsuario(usuario) {
 }
 
 // Resuelve el cliente de una factura. Por defecto "Consumidor Final".
+// Sin cliente elegido la factura va SIEMPRE a Consumidor Final (222222222222), en mayuscula.
+export const CONSUMIDOR_FINAL = { documento: '222222222222', nombre: 'CONSUMIDOR FINAL' };
+
 async function resolverCliente(clienteId, sucursalClienteId) {
   if (clienteId == null || clienteId === '') {
+    // Se enlaza al cliente Consumidor Final registrado (si existe) para que la factura quede con su NIT.
+    const generico = await prisma.cliente.findFirst({
+      where: { OR: [{ numeroDocumento: { in: ['222222222222', '222222222'] } }, { documento: { in: ['222222222222', '222222222'] } }] },
+      select: { id: true },
+    }).catch(() => null);
     return {
-      clienteId: null,
-      nombre: 'Consumidor Final',
-      numeroDocumentoCliente: null,
-      nombreCliente: 'Consumidor Final',
+      clienteId: generico?.id || null,
+      nombre: CONSUMIDOR_FINAL.nombre,
+      numeroDocumentoCliente: CONSUMIDOR_FINAL.documento,
+      nombreCliente: CONSUMIDOR_FINAL.nombre,
       sucursalCliente: null,
       telefonoCliente: null,
       direccionCliente: null,
@@ -86,7 +94,7 @@ async function resolverCliente(clienteId, sucursalClienteId) {
     include: { sucursales: { where: { activo: true }, orderBy: { createdAt: 'asc' } } },
   });
   if (!c) return resolverCliente(null);
-  const nombre = c.razonSocial || c.nombre;
+  const nombre = String(c.razonSocial || c.nombre || CONSUMIDOR_FINAL.nombre).toUpperCase();
   const sucursal = sucursalClienteId
     ? c.sucursales.find((item) => item.id === String(sucursalClienteId))
     : c.sucursales.length === 1 ? c.sucursales[0] : null;
@@ -99,7 +107,7 @@ async function resolverCliente(clienteId, sucursalClienteId) {
   return {
     clienteId: c.id,
     nombre,
-    numeroDocumentoCliente: c.numeroDocumento || c.documento || null,
+    numeroDocumentoCliente: c.numeroDocumento || c.documento || CONSUMIDOR_FINAL.documento,
     nombreCliente: nombre,
     sucursalCliente: sucursal?.nombre || null,
     telefonoCliente: sucursal?.telefono || c.telefono || null,
