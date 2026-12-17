@@ -33,10 +33,14 @@ export default function HistorialFacturasDevoluciones() {
   const [ventas, setVentas] = useState([]);
   const [devoluciones, setDevoluciones] = useState([]);
   const [pendientes, setPendientes] = useState([]);
+  const [enviadas, setEnviadas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(null);
 
-  const cargarPendientes = () => api.get('/facturas/pendientes-dian').then(setPendientes).catch(() => setPendientes([]));
+  const cargarPendientes = () => {
+    api.get('/facturas/pendientes-dian').then(setPendientes).catch(() => setPendientes([]));
+    api.get('/facturas/ultimas-enviadas-dian?limite=30').then(setEnviadas).catch(() => setEnviadas([]));
+  };
   const cargar = async () => {
     setCargando(true);
     try {
@@ -185,6 +189,33 @@ export default function HistorialFacturasDevoluciones() {
                         {enviando === p.id ? 'Enviando…' : 'Enviar a DIAN'}
                       </button>
                     </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', margin: '20px 0 8px' }}>
+          <h3 style={{ margin: 0 }}>Últimas enviadas a la DIAN</h3>
+          <span className="mini">Orden de envío (la más reciente arriba)</span>
+        </div>
+        {enviadas.length === 0 ? (
+          <p className="empty">Aún no hay envíos registrados.</p>
+        ) : (
+          <div className="facturas-historial-scroll">
+            <table>
+              <thead><tr><th>#</th><th>N° POS</th><th>N° DIAN</th><th>Enviada</th></tr></thead>
+              <tbody>
+                {enviadas.map((e, indice) => (
+                  <tr key={`${e.numeroPos}-${e.fecha}`}>
+                    <td className="mini">{indice + 1}</td>
+                    <td>{e.numeroPos}</td>
+                    <td>
+                      {e.numeroDian || '—'}
+                      {e.coincide === false && <span className="badge" style={{ marginLeft: 6, background: 'var(--red-soft)', color: 'var(--red)' }} title="El número DIAN no coincide con el del POS">No coincide</span>}
+                    </td>
+                    <td className="mini">{fechaHora(e.fecha)}</td>
                   </tr>
                 ))}
               </tbody>

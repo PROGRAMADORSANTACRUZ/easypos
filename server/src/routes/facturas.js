@@ -389,6 +389,28 @@ router.get('/', wrap(async (req, res) => {
 
 // Facturas electronicas que aun no tienen validez real ante la DIAN (prueba, error, sin reportar o aceptadas solo en
 // el sandbox de Factus), de la mas antigua a la mas nueva, para enviarlas una por una con "Enviar pendientes a la DIAN".
+// Ultimas facturas enviadas a la DIAN en el orden real de envio (logs de Factus), con el numero que asigno la DIAN.
+router.get('/ultimas-enviadas-dian', wrap(async (req, res) => {
+  const limite = Math.min(100, Math.max(1, Number(req.query.limite) || 30));
+  const logs = await prisma.logIntegracion.findMany({
+    where: { sistema: 'FACTUS', estado: 'OK', tipo: { startsWith: 'FACTURA:' } },
+    orderBy: { fecha: 'desc' },
+    take: limite,
+    select: { fecha: true, tipo: true, response: true },
+  });
+  res.json(logs.map((log) => {
+    const referencia = log.tipo.slice('FACTURA:'.length);
+    const pos = referencia.match(/^(.*?)(\d+)-[0-9a-f]{8}$/i);
+    const numeroDian = String(log.response || '').match(/"number"\s*:\s*"([^"]+)"/)?.[1] || null;
+    return {
+      fecha: log.fecha,
+      numeroPos: pos ? `${pos[1]}-${pos[2]}` : referencia,
+      numeroDian,
+      coincide: pos && numeroDian ? numeroDian === `${pos[1]}${pos[2]}` : null,
+    };
+  }));
+}));
+
 // ?mias=1 solo las del usuario en sesion (alerta antes de cerrar sesion).
 router.get('/pendientes-dian', wrap(async (req, res) => {
   const facturas = await prisma.factura.findMany({
