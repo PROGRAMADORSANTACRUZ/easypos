@@ -4,6 +4,32 @@ import { useAuth, useToast } from '../App.jsx';
 import { Button, PageHeader, Badge, EmptyState } from '../components/ui/index.jsx';
 import { lineasParaDevolver, medioDistinto, totalADevolver } from '../devoluciones.js';
 import { MARCA } from '../marca.js';
+import { diaColombia } from '../fechaComercial.js';
+import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
+
+const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+const doc = (prefijo, numero) => `${prefijo || ''}${prefijo ? '-' : ''}${numero ?? ''}`;
+
+// Tirilla de la devolucion para imprimir desde el recibo.
+function imprimirDevolucion(d) {
+  const filas = (d.detalle || []).map((l) => `<tr><td>${esc(l.cantidad)} ${esc(l.unidad || '')}</td><td>${esc(String(l.productoNombre || '').toUpperCase())}</td><td style="text-align:right">${money(l.total || 0)}</td></tr>`).join('');
+  escribirEImprimir(abrirVentanaVacia(), `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Devolución ${esc(doc(d.prefijo, d.numero))}</title><style>
+    body { font-family: Consolas, 'Courier New', monospace; font-weight: 700; font-size: 12px; padding: 3mm 4mm; color: #000; }
+    .t { text-align: center; font-size: 14px; font-weight: 900; margin-bottom: 6px; } .hr { border-top: 1px dashed #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; vertical-align: top; } .tot { display: flex; justify-content: space-between; font-size: 14px; }
+    .firma { margin-top: 26px; border-top: 1px solid #000; text-align: center; font-size: 10px; padding-top: 2px; }
+  </style></head><body>
+    <div class="t">DEVOLUCIÓN ${esc(doc(d.prefijo, d.numero))}</div>
+    <div>Factura: ${esc(doc(d.facturaPrefijo, d.facturaNumero))}</div>
+    <div>Cliente: ${esc(String(d.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase())} · ${esc(d.numeroDocumentoCliente || '222222222222')}</div>
+    <div>Fecha: ${esc(fecha(d.createdAt))}</div>
+    <div>Medio: ${esc(d.formaPago)} · Usuario: ${esc(d.usuarioNombre || '')}</div>
+    <div class="hr"></div><table><tbody>${filas}</tbody></table><div class="hr"></div>
+    <div>Motivo: ${esc(d.motivo)}</div>
+    <div class="tot"><span>TOTAL DEVUELTO</span><span>${money(d.total)}</span></div>
+    <div class="firma">Firma del cliente</div>
+  </body></html>`);
+}
 
 const puede = (user, codigo) => user?.__dev === true || (user?.permisos || []).includes(codigo);
 const fecha = (valor) => (valor ? new Date(valor).toLocaleString('es-CO', { timeZone: 'America/Bogota' }) : '—');
@@ -26,7 +52,24 @@ export default function Devoluciones() {
   const [buscando, setBuscando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [historial, setHistorial] = useState([]);
-  const [fechasHistorial, setFechasHistorial] = useState({ desde: '', hasta: '' });
+  // Historial con el mismo visual de Facturacion: periodo rapido, fechas y recibo de la devolucion elegida.
+  const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const hoy = diaColombia(new Date());
+  const anioActual = hoy.slice(0, 4);
+  const [periodo, setPeriodo] = useState('hoy');
+  const [fechasHistorial, setFechasHistorial] = useState({ desde: hoy, hasta: hoy });
+  const [seleccionada, setSeleccionada] = useState(null);
+  const aplicarPeriodo = (valor) => {
+    setPeriodo(valor);
+    if (valor === 'personalizado') return;
+    if (valor === 'hoy') return setFechasHistorial({ desde: hoy, hasta: hoy });
+    if (valor === 'todas') return setFechasHistorial({ desde: '', hasta: '' });
+    const [anio, mes] = valor.split('-').map(Number);
+    setFechasHistorial({
+      desde: `${anio}-${String(mes).padStart(2, '0')}-01`,
+      hasta: `${anio}-${String(mes).padStart(2, '0')}-${new Date(anio, mes, 0).getDate()}`,
+    });
+  };
 
   const cargarHistorial = () => {
     const qs = new URLSearchParams();
@@ -218,51 +261,86 @@ export default function Devoluciones() {
         </div>
       )}
 
-      <div className="card">
-        <div className="row between" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>{fechasHistorial.desde || fechasHistorial.hasta ? 'Devoluciones del rango' : 'Últimas devoluciones'}</h3>
-          <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="grid grid-2">
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Historial</h3>
+          <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div className="field" style={{ margin: 0 }}>
-              <label htmlFor="dev-desde">Desde</label>
-              <input id="dev-desde" type="date" value={fechasHistorial.desde} max={fechasHistorial.hasta || undefined} onChange={(e) => setFechasHistorial((f) => ({ ...f, desde: e.target.value }))} />
+              <label htmlFor="dev-periodo">Periodo</label>
+              <select id="dev-periodo" value={periodo} onChange={(e) => aplicarPeriodo(e.target.value)}>
+                <option value="hoy">Hoy</option>
+                {NOMBRES_MES.map((nombre, i) => <option key={nombre} value={`${anioActual}-${i + 1}`}>{nombre}</option>)}
+                <option value="todas">Todas</option>
+                <option value="personalizado">Personalizado</option>
+              </select>
             </div>
             <div className="field" style={{ margin: 0 }}>
-              <label htmlFor="dev-hasta">Hasta</label>
-              <input id="dev-hasta" type="date" value={fechasHistorial.hasta} min={fechasHistorial.desde || undefined} onChange={(e) => setFechasHistorial((f) => ({ ...f, hasta: e.target.value }))} />
+              <label htmlFor="dev-desde">Fecha inicial</label>
+              <input id="dev-desde" type="date" value={fechasHistorial.desde} onChange={(e) => { setPeriodo('personalizado'); setFechasHistorial((f) => ({ ...f, desde: e.target.value })); }} />
             </div>
-            {(fechasHistorial.desde || fechasHistorial.hasta) && (
-              <button type="button" className="btn btn-sm" onClick={() => setFechasHistorial({ desde: '', hasta: '' })}>Limpiar</button>
-            )}
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="dev-hasta">Fecha final</label>
+              <input id="dev-hasta" type="date" value={fechasHistorial.hasta} onChange={(e) => { setPeriodo('personalizado'); setFechasHistorial((f) => ({ ...f, hasta: e.target.value })); }} />
+            </div>
           </div>
+          {historial.length === 0 ? (
+            <EmptyState icon="notas_credito" title="Sin devoluciones" description="No hay devoluciones en el periodo seleccionado." />
+          ) : (
+            <div className="facturas-historial-scroll">
+              <table>
+                <thead>
+                  <tr><th>N°</th><th>Factura</th><th>Cliente</th><th>Total</th>{MARCA.siesa && <th>Siesa</th>}<th>Fecha</th></tr>
+                </thead>
+                <tbody>
+                  {historial.map((d) => {
+                    const [color, texto] = ESTADO_SIESA[d.siesa?.estado] || ['gray', 'Pendiente'];
+                    return (
+                      <tr key={d.id} style={{ cursor: 'pointer', ...(seleccionada?.id === d.id && { background: 'var(--panel-2)' }) }} onClick={() => setSeleccionada(d)}>
+                        <td>{doc(d.prefijo, d.numero)}</td>
+                        <td>{doc(d.facturaPrefijo, d.facturaNumero)}</td>
+                        <td>{String(d.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()}</td>
+                        <td style={{ fontWeight: 700 }}>{money(d.total)}</td>
+                        {MARCA.siesa && <td title={d.siesa?.mensaje || ''}><Badge status={color}>{texto}</Badge></td>}
+                        <td className="mini">{fecha(d.createdAt)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-        {historial.length === 0 ? (
-          <EmptyState icon="notas_credito" title="Sin devoluciones" description="Aquí aparecen las devoluciones registradas en tus centros de operación." />
-        ) : (
-          <div className="crud-table-scroll crud-table-scroll--vertical" role="region" aria-label="Devoluciones registradas" tabIndex={0}>
-          <table>
-            <thead>
-              <tr><th>Documento</th><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Medio</th><th style={{ textAlign: 'right' }}>Total</th>{MARCA.siesa && <th>Siesa</th>}</tr>
-            </thead>
-            <tbody>
-              {historial.map((d) => {
-                const [color, texto] = ESTADO_SIESA[d.siesa?.estado] || ['gray', 'Pendiente'];
-                return (
-                  <tr key={d.id}>
-                    <td>{d.tipoDocumentoCodigo} {d.prefijo}{d.numero}</td>
-                    <td>{d.facturaPrefijo}{d.facturaNumero}</td>
-                    <td>{fecha(d.createdAt)}</td>
-                    <td>{d.nombreCliente || 'Consumidor final'}</td>
-                    <td className="mini">{d.detalle.map((l) => `${l.cantidad} ${l.productoNombre}`).join(', ')}</td>
-                    <td>{d.formaPago}</td>
-                    <td style={{ textAlign: 'right' }}>{money(d.total)}</td>
-                    {MARCA.siesa && <td title={d.siesa?.mensaje || ''}><Badge status={color}>{texto}</Badge></td>}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </div>
-        )}
+
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Recibo</h3>
+          {!seleccionada ? (
+            <p className="empty">Selecciona una devolución para ver el detalle.</p>
+          ) : (
+            <div>
+              <div className="mini" style={{ textAlign: 'center', marginBottom: 10 }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>Devolución {doc(seleccionada.prefijo, seleccionada.numero)}</div>
+                <div>Factura {doc(seleccionada.facturaPrefijo, seleccionada.facturaNumero)} · {fecha(seleccionada.createdAt)}</div>
+                <div>Cliente: {String(seleccionada.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()} · {seleccionada.numeroDocumentoCliente || '222222222222'}</div>
+                <div>Medio: {seleccionada.formaPago}{seleccionada.usuarioNombre ? ` · Usuario: ${seleccionada.usuarioNombre}` : ''}</div>
+              </div>
+              <table>
+                <tbody>
+                  {seleccionada.detalle.map((l, i) => (
+                    <tr key={i}>
+                      <td style={{ textTransform: 'uppercase' }}>{l.cantidad} {l.unidad || ''} × {l.productoNombre}</td>
+                      <td style={{ textAlign: 'right' }}>{money(l.total || 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mini" style={{ marginTop: 10 }}><b>Motivo:</b> {seleccionada.motivo}</p>
+              <div className="total-line grand" style={{ marginTop: 8 }}><span>Total devuelto</span><span>{money(seleccionada.total)}</span></div>
+              <button type="button" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} onClick={() => imprimirDevolucion(seleccionada)}>
+                🖨️ Imprimir
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

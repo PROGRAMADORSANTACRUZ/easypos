@@ -95,7 +95,7 @@ router.get('/', wrap(async (req, res) => {
     where: { AND: [filtroCentros(req.usuario)], ...(createdAt && { createdAt }) },
     orderBy: { createdAt: 'desc' },
     take: createdAt ? 1000 : 100,
-    include: { detalle: { select: { productoNombre: true, cantidad: true, unidad: true } } },
+    include: { detalle: { select: { productoCodigo: true, productoNombre: true, cantidad: true, unidad: true, precioUnitario: true, total: true } } },
   });
   const logs = devoluciones.length ? await prisma.logIntegracion.findMany({
     where: { sistema: 'SIESA', tipo: { in: devoluciones.map(({ id }) => `DEVOLUCION:${id}`) } },
