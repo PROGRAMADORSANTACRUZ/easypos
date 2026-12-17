@@ -10,6 +10,9 @@ export default function Mesas() {
   const { user } = useAuth();
   const puede = (codigo) => user?.__dev === true || (user?.permisos || []).includes(codigo);
   const puedeTomarPedidos = puede('pedidos.crear');
+  // Ventas por mesa en tiempo real: solo administradores.
+  const esAdmin = user?.__dev === true || (user?.roles || []).includes('ADMIN');
+  const [ventasHoy, setVentasHoy] = useState(new Map());
   const [mesas, setMesas] = useState([]);
   const [filtroEstado, setFiltroEstado] = useState('TOTAL');
   const [cargando, setCargando] = useState(true);
@@ -21,7 +24,12 @@ export default function Mesas() {
 
   const cargar = async ({ silencioso = false } = {}) => {
     try {
-      setMesas(await api.get('/mesas'));
+      const [lista, ventas] = await Promise.all([
+        api.get('/mesas'),
+        esAdmin ? api.get('/mesas/ventas-hoy').catch(() => null) : null,
+      ]);
+      setMesas(lista);
+      if (ventas) setVentasHoy(new Map(ventas.map((v) => [v.mesaId, v])));
     } catch (e) {
       if (!silencioso) notify(e.message, 'err');
     } finally {
@@ -94,6 +102,9 @@ export default function Mesas() {
   const mesasFiltradas = filtroEstado === 'TOTAL' ? mesas
     : filtroEstado === 'PLATO_LISTO' ? mesas.filter(tienePlatoListo)
       : mesas.filter((mesa) => mesa.estado === filtroEstado);
+  const vendidoHoy = [...ventasHoy.values()].reduce((suma, v) => suma + v.total, 0);
+  const facturasHoy = [...ventasHoy.values()].reduce((suma, v) => suma + v.facturas, 0);
+  const cuentasAbiertas = mesas.reduce((suma, mesa) => suma + totalPedido(mesa), 0);
 
   return (
     <div>
@@ -126,6 +137,19 @@ export default function Mesas() {
               <strong>{dato.cantidad}</strong>
             </button>
           ))}
+        </section>
+      )}
+
+      {esAdmin && !cargando && mesas.length > 0 && (
+        <section className="row" style={{ gap: 12, flexWrap: 'wrap', margin: '0 0 14px' }} aria-label="Ventas por mesa hoy">
+          <div className="card" style={{ flex: '1 1 220px', padding: '10px 16px', margin: 0 }}>
+            <div className="mini">VENDIDO HOY EN MESAS · {facturasHoy} factura{facturasHoy === 1 ? '' : 's'}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--green)' }}>{money(vendidoHoy)}</div>
+          </div>
+          <div className="card" style={{ flex: '1 1 220px', padding: '10px 16px', margin: 0 }}>
+            <div className="mini">CUENTAS ABIERTAS (POR COBRAR)</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--orange, #d97706)' }}>{money(cuentasAbiertas)}</div>
+          </div>
         </section>
       )}
 
@@ -235,6 +259,16 @@ export default function Mesas() {
               >
                 <div className="num">{mesa.numero}</div>
                 <div className="estado">{listo ? 'Plato listo' : mesa.estado}</div>
+                {esAdmin && (pedido || ventasHoy.get(mesa.id)) && (
+                  <div className="mini" style={{ marginTop: 4, lineHeight: 1.35, textAlign: 'center' }}>
+                    {pedido && <div style={{ fontWeight: 700, color: 'var(--orange, #d97706)' }}>Cuenta: {money(totalPedido(mesa))}</div>}
+                    {ventasHoy.get(mesa.id) && (
+                      <div style={{ fontWeight: 700, color: 'var(--green)' }} title={`${ventasHoy.get(mesa.id).facturas} factura(s) hoy`}>
+                        Hoy: {money(ventasHoy.get(mesa.id).total)}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {mesa.estado === 'RESERVADA' ? (
                   <div className="mini reserva-resumen">
                     {mesa.reservaNombre}<br />

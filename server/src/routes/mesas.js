@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
 import { mesasConPlatosListos } from '../platosListos.js';
+import { diaColombia, inicioDiaColombia } from '../fechaColombia.js';
 
 const router = Router();
 
@@ -21,6 +22,34 @@ router.get('/platos-listos', wrap(async (req, res) => {
     },
   });
   res.json(mesasConPlatosListos(mesas, req.usuario?.mesaIds || [], req.usuario?.id));
+}));
+
+// Suma por mesa de las facturas (electronicas y de venta), sin propina, igual que el reporte de ventas por mesa.
+export function ventasPorMesa(facturas) {
+  const porMesa = new Map();
+  for (const f of facturas) {
+    const mesaId = f.pedido?.mesaId;
+    if (!mesaId) continue;
+    const acc = porMesa.get(mesaId) || { mesaId, facturas: 0, total: 0 };
+    acc.facturas += 1;
+    acc.total += Number(f.total) || 0;
+    porMesa.set(mesaId, acc);
+  }
+  return [...porMesa.values()];
+}
+
+// Ventas del dia por mesa, en tiempo real en la pantalla de Mesas. Solo administradores.
+router.get('/ventas-hoy', wrap(async (req, res) => {
+  if (!req.usuario?.roles?.includes('ADMIN') && req.usuario?.__dev !== true) {
+    return res.status(403).json({ error: 'Solo los administradores ven las ventas por mesa' });
+  }
+  const where = { createdAt: { gte: inicioDiaColombia(diaColombia(new Date())) } };
+  const include = { pedido: { select: { mesaId: true } } };
+  const [electronicas, venta] = await Promise.all([
+    prisma.factura.findMany({ where, include }),
+    prisma.facturaVenta.findMany({ where, include }),
+  ]);
+  res.json(ventasPorMesa([...electronicas, ...venta]));
 }));
 
 // Listar mesas

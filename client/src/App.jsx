@@ -130,6 +130,7 @@ const REPORTES_NAV = [
   { id: 'categoria', nombre: 'Ventas por categoría' },
   { id: 'mesera', nombre: 'Ventas por mesera' },
   { id: 'mesa', nombre: 'Ventas por mesa' },
+  { id: 'mesa-dia', nombre: 'Ventas por mesa diaria' },
   { id: 'formapago', nombre: 'Ventas por forma de pago' },
   { id: 'facturas', nombre: 'Detalle de facturas' },
   { id: 'historial-facturas', nombre: 'Historial de facturas y devoluciones' },

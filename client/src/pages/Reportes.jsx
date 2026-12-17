@@ -65,6 +65,7 @@ const REPORTES = [
   { id: 'categoria', nombre: 'Ventas por categoría' },
   { id: 'mesera', nombre: 'Ventas por mesera' },
   { id: 'mesa', nombre: 'Ventas por mesa' },
+  { id: 'mesa-dia', nombre: 'Ventas por mesa diaria' },
   { id: 'formapago', nombre: 'Ventas por forma de pago' },
   { id: 'facturas', nombre: 'Detalle de facturas' },
   { id: 'historial-facturas', nombre: 'Historial de facturas y devoluciones' },
@@ -478,6 +479,11 @@ export default function Reportes() {
           columnas: ['Mesa', 'Facturas', 'Total'],
           filas: (rep.porMesa || []).map((m) => [m.nombre, String(m.facturas), money(m.total)]),
         };
+      case 'mesa-dia':
+        return {
+          columnas: ['Día', 'Mesa', 'Facturas', 'Total'],
+          filas: (rep.porMesaDia || []).map((m) => [m.dia, m.nombre, String(m.facturas), money(m.total)]),
+        };
       case 'formapago':
         return {
           columnas: ['Forma de pago', 'Facturas', 'Total'],
@@ -836,6 +842,31 @@ export default function Reportes() {
             </tbody>
           </table>
         );
+      case 'mesa-dia': {
+        const filasDia = rep.porMesaDia || [];
+        if (!filasDia.length) return <p className="empty">Sin datos.</p>;
+        const dias = [...new Set(filasDia.map((m) => m.dia))];
+        return (
+          <table>
+            <thead><tr><th>Día</th><th>Mesa</th><th>Facturas</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+            <tbody>
+              {dias.map((dia) => {
+                const delDia = filasDia.filter((m) => m.dia === dia);
+                return [
+                  ...delDia.map((m) => (
+                    <tr key={`${dia}-${m.nombre}`}><td className="mini">{dia}</td><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{money(m.total)}</td></tr>
+                  )),
+                  <tr key={`${dia}-total`} style={{ background: 'var(--panel-2)' }}>
+                    <td colSpan={2} style={{ fontWeight: 800 }}>Total {dia}</td>
+                    <td style={{ fontWeight: 700 }}>{delDia.reduce((s, m) => s + m.facturas, 0)}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800 }}>{money(delDia.reduce((s, m) => s + m.total, 0))}</td>
+                  </tr>,
+                ];
+              })}
+            </tbody>
+          </table>
+        );
+      }
       case 'formapago':
         return (rep.porFormaPago?.length ?? 0) === 0 ? <p className="empty">Sin datos.</p> : (
           <table>

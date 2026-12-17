@@ -415,6 +415,7 @@ router.get('/', wrap(async (req, res) => {
   const porCategoria = new Map();
   const porMesera = new Map();
   const porMesa = new Map();
+  const porMesaDia = new Map(); // dia + mesa
   const porFormaPago = new Map();
   const gastoPorProducto = new Map(); // costo de insumos por producto vendido
   const gastoPorInsumo = new Map();   // consumo y costo por insumo
@@ -465,6 +466,12 @@ router.get('/', wrap(async (req, res) => {
     accMesa.total += f.total;
     accMesa.facturas += 1;
     porMesa.set(mesaNombre, accMesa);
+    const dia = diaKey(f.createdAt);
+    const claveMesaDia = `${dia}|${mesaNombre}`;
+    const accMesaDia = porMesaDia.get(claveMesaDia) || { dia, nombre: mesaNombre, numero: accMesa.numero, facturas: 0, total: 0 };
+    accMesaDia.total += f.total;
+    accMesaDia.facturas += 1;
+    porMesaDia.set(claveMesaDia, accMesaDia);
 
     for (const it of f.pedido?.items || []) {
       totales.unidades += it.cantidad;
@@ -520,6 +527,7 @@ router.get('/', wrap(async (req, res) => {
     porCategoria: [...porCategoria.values()].sort((a, b) => b.total - a.total),
     porMesera: [...porMesera.values()].sort((a, b) => b.total - a.total),
     porMesa: [...porMesa.values()].sort((a, b) => (a.numero - b.numero) || (b.total - a.total)),
+    porMesaDia: [...porMesaDia.values()].sort((a, b) => b.dia.localeCompare(a.dia) || (a.numero - b.numero) || (b.total - a.total)),
     porFormaPago: [...porFormaPago.values()].sort((a, b) => b.total - a.total),
     // Detalle: una fila por factura con su número (el mismo que se imprime)
     detalle: facturas.map((f) => {
