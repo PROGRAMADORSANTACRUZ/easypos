@@ -396,3 +396,37 @@ export async function crearNotaCreditoFactus({ nota, factura }) {
   return enviarYRegistrar('/v2/credit-notes/validate', payload, `NOTA_CREDITO:${referenceCode}`);
 }
 
+// Nota credito electronica de una devolucion: referencia la factura ya validada (bill_number) y lleva solo lo devuelto.
+// `lineas` son las del detalle de la factura con cantidad, total e iva de lo devuelto. Devolucion total = anulacion (2).
+export async function crearNotaCreditoDevolucionFactus({ devolucion, factura, lineas }) {
+  const referenceCode = `${devolucion.prefijo || 'NC'}${devolucion.numero}-${String(devolucion.id || '').replace(/-/g, '').slice(0, 8)}`;
+  const items = mapearItemsFactus(lineas);
+  const formas = await prisma.formaPago.findMany({ where: { id: String(devolucion.formaPago || '') }, select: { id: true, formaPagoDian: true } });
+  const totalFactura = Number(factura.total) + (Number(factura.propina) || 0);
+  const esTotal = Math.abs(Number(devolucion.total) - totalFactura) < 1;
+  const payload = {
+    reference_code: referenceCode,
+    correction_concept_code: esTotal ? '2' : '1',
+    customization_id: '20',
+    bill_number: factura.numeroFactus,
+    numbering_range_id: Number(process.env.FACTUS_NUMBERING_RANGE_NOTA_CREDITO) || undefined,
+    observation: String(devolucion.motivo || '').slice(0, 500) || undefined,
+    send_email: false,
+    payment_details: ajustarPagosAlTotal(
+      [{ payment_form: '1', payment_method_code: codigoPagoDian(devolucion.formaPago, formas), amount: Number(devolucion.total).toFixed(2) }],
+      totalItemsFactus(items),
+    ),
+    customer: mapearClienteFactus(factura.cliente),
+    items,
+  };
+  return enCola(async () => {
+    try {
+      return await enviarYRegistrar('/v2/credit-notes/validate', payload, `NOTA_CREDITO:${referenceCode}`);
+    } catch (error) {
+      // Una nota rechazada queda "sin validar" en Factus y bloquea las siguientes: se borra para poder reintentar.
+      await factusFetch(`/v2/credit-notes/reference/${encodeURIComponent(referenceCode)}`, { method: 'DELETE' }).catch(() => {});
+      throw error;
+    }
+  });
+}
+

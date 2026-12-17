@@ -26,6 +26,7 @@ export const MIGRACIONES_GARANTIZADAS = [
   '20261215140000_factura_validacion_dian',
   '20261216100000_pedido_item_agregado_por',
   '20261217120000_facturas_consumidor_final',
+  '20261217150000_devoluciones_dian',
 ];
 
 const carpetaMigraciones = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'prisma', 'migrations');

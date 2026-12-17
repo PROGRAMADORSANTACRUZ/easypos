@@ -7,27 +7,7 @@ import { useToast } from '../App.jsx';
 import { Icon } from '../icons.jsx';
 import { Modal, Button } from './ui/index.jsx';
 import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
-import { htmlReciboVistaPrevia } from '../pages/Facturas.jsx';
-
-const escapar = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
-
-// Tirilla simple de una devolucion (documento, factura, cliente, productos, motivo y total).
-function htmlDevolucion(d) {
-  const filas = (d.detalle || []).map((l) => `<tr><td>${escapar(l.cantidad)} ${escapar(l.unidad || '')}</td><td>${escapar(String(l.productoNombre || '').toUpperCase())}</td></tr>`).join('');
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Devolución ${escapar(d.numero)}</title><style>
-    body { font-family: Consolas, 'Courier New', monospace; font-weight: 700; font-size: 12px; padding: 3mm 4mm; color: #000; }
-    .t { text-align: center; font-size: 14px; font-weight: 900; margin-bottom: 6px; } .hr { border-top: 1px dashed #000; margin: 6px 0; }
-    table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; vertical-align: top; } .tot { display: flex; justify-content: space-between; font-size: 14px; }
-  </style></head><body>
-    <div class="t">DEVOLUCIÓN ${escapar(d.numero)}</div>
-    <div>${escapar(d.etiqueta)}</div>
-    <div>Cliente: ${escapar(String(d.persona).toUpperCase())}${d.nit ? ` · ${escapar(d.nit)}` : ''}</div>
-    <div>Fecha: ${new Date(d.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</div>
-    <div class="hr"></div><table><tbody>${filas}</tbody></table><div class="hr"></div>
-    ${d.motivo ? `<div>Motivo: ${escapar(d.motivo)}</div>` : ''}
-    <div class="tot"><span>TOTAL DEVUELTO</span><span>${money(-d.total)}</span></div>
-  </body></html>`;
-}
+import { htmlNotaCreditoDevolucion, htmlReciboVistaPrevia } from '../pages/Facturas.jsx';
 
 const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const numero = (prefijo, consecutivo) => `${prefijo || ''}${prefijo ? '-' : ''}${consecutivo ?? ''}`;
@@ -36,7 +16,6 @@ const aceptadaEnPruebas = (f) => f?.estadoDIAN === 'ACEPTADA'
   && (/^SETP/i.test(String(f.numeroFactus || '')) || /sandbox/i.test(String(f.pdfPath || '')));
 
 function EstadoDian({ documento }) {
-  if (documento.tipo === 'DEVOLUCION') return <span className="badge gray">—</span>;
   const estado = documento.estadoDIAN;
   if (estado === 'NO_APLICA') return <span className="badge gray">No aplica</span>;
   if (estado === 'ACEPTADA') {
@@ -65,7 +44,11 @@ export default function HistorialFacturasDevoluciones() {
   const [vista, setVista] = useState(null);
   const verDocumento = async (d) => {
     try {
-      if (d.tipo === 'DEVOLUCION') return setVista({ titulo: `Devolución ${d.numero}`, html: htmlDevolucion(d) });
+      if (d.tipo === 'DEVOLUCION') {
+        setVista({ titulo: `Devolución ${d.numero}`, html: null });
+        const recibo = await api.get(`/devoluciones/${d.id}/recibo`);
+        return setVista({ titulo: `Devolución ${d.numero}`, html: await htmlNotaCreditoDevolucion(recibo) });
+      }
       setVista({ titulo: `Factura ${d.numero}`, html: null });
       const factura = await api.get(`/facturas/${d.id}`);
       setVista({ titulo: `Factura ${d.numero}`, html: await htmlReciboVistaPrevia(factura) });
@@ -130,7 +113,7 @@ export default function HistorialFacturasDevoluciones() {
     const devs = devoluciones.map((d) => ({
       id: d.id, tipo: 'DEVOLUCION', etiqueta: `Devolución de ${numero(d.facturaPrefijo, d.facturaNumero)}`, numero: numero(d.prefijo, d.numero),
       createdAt: d.createdAt, mesa: null, persona: d.nombreCliente || 'CONSUMIDOR FINAL', total: -(Number(d.total) || 0), motivo: d.motivo,
-      nit: d.numeroDocumentoCliente || '', detalle: d.detalle || [],
+      nit: d.numeroDocumentoCliente || '', detalle: d.detalle || [], estadoDIAN: d.estadoDIAN || 'PENDIENTE', numeroFactus: d.numeroFactus,
     }));
     // Buscador por numero de documento (RM1C-150 o 150) o por NIT / cedula del cliente.
     const q = busqueda.trim().toUpperCase().replace(/[\s-]/g, '');

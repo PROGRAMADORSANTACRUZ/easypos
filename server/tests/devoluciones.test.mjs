@@ -6,12 +6,21 @@ process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:1/test';
 const { armarLineasDevolucion, disponiblesPorLinea, mediosDeFactura, totalDevolucion } = await import('../src/devolucionesNucleo.js');
 const { construirPlanoDevolucion, construirPlanoVenta } = await import('../src/siesaVentas.js');
 const { default: router } = await import('../src/routes/devoluciones.js');
+const { lineasDevueltasConImpuesto } = await import('../src/routes/devoluciones.js');
 const { tenantStorage } = await import('../src/prisma.js');
 
 const detalles = [
   { id: 'l1', productoId: 'p1', productoCodigo: 'SAN01', productoNombre: 'SANCOCHO', unidad: 'UND', cantidad: 2, iva: 3852, total: 52000 },
   { id: 'l2', productoId: 'p2', productoCodigo: 'COS01', productoNombre: 'COSTILLA', unidad: 'KG', cantidad: 1.5, total: 36000 },
 ];
+
+test('nota credito: cada linea devuelta lleva el IVA proporcional de la linea de la factura', () => {
+  const lineas = lineasDevueltasConImpuesto([
+    { facturaDetalleId: 'l1', cantidad: 1, precioUnitario: 26000, total: 26000 },
+    { facturaDetalleId: 'l2', cantidad: 0.5, precioUnitario: 24000, total: 12000 },
+  ], detalles);
+  assert.deepEqual(lineas.map((l) => [l.productoCodigo, l.cantidad, l.total, l.iva]), [['SAN01', 1, 26000, 1926], ['COS01', 0.5, 12000, 0]]);
+});
 
 test('devolucion parcial: valor proporcional al facturado y no deja pasar de lo vendido', () => {
   const lineas = armarLineasDevolucion(detalles, new Map(), [{ detalleId: 'l1', cantidad: 1 }, { detalleId: 'l2', cantidad: '0.5' }, { detalleId: 'l2x', cantidad: 0 }]);

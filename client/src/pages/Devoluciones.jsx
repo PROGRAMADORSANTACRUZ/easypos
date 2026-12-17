@@ -6,30 +6,14 @@ import { lineasParaDevolver, medioDistinto, totalADevolver } from '../devolucion
 import { MARCA } from '../marca.js';
 import { diaColombia } from '../fechaComercial.js';
 import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
+import { htmlNotaCreditoDevolucion } from './Facturas.jsx';
 
-const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
 const doc = (prefijo, numero) => `${prefijo || ''}${prefijo ? '-' : ''}${numero ?? ''}`;
-
-// Tirilla de la devolucion para imprimir desde el recibo.
-function imprimirDevolucion(d) {
-  const filas = (d.detalle || []).map((l) => `<tr><td>${esc(l.cantidad)} ${esc(l.unidad || '')}</td><td>${esc(String(l.productoNombre || '').toUpperCase())}</td><td style="text-align:right">${money(l.total || 0)}</td></tr>`).join('');
-  escribirEImprimir(abrirVentanaVacia(), `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Devolución ${esc(doc(d.prefijo, d.numero))}</title><style>
-    body { font-family: Consolas, 'Courier New', monospace; font-weight: 700; font-size: 12px; padding: 3mm 4mm; color: #000; }
-    .t { text-align: center; font-size: 14px; font-weight: 900; margin-bottom: 6px; } .hr { border-top: 1px dashed #000; margin: 6px 0; }
-    table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; vertical-align: top; } .tot { display: flex; justify-content: space-between; font-size: 14px; }
-    .firma { margin-top: 26px; border-top: 1px solid #000; text-align: center; font-size: 10px; padding-top: 2px; }
-  </style></head><body>
-    <div class="t">DEVOLUCIÓN ${esc(doc(d.prefijo, d.numero))}</div>
-    <div>Factura: ${esc(doc(d.facturaPrefijo, d.facturaNumero))}</div>
-    <div>Cliente: ${esc(String(d.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase())} · ${esc(d.numeroDocumentoCliente || '222222222222')}</div>
-    <div>Fecha: ${esc(fecha(d.createdAt))}</div>
-    <div>Medio: ${esc(d.formaPago)} · Usuario: ${esc(d.usuarioNombre || '')}</div>
-    <div class="hr"></div><table><tbody>${filas}</tbody></table><div class="hr"></div>
-    <div>Motivo: ${esc(d.motivo)}</div>
-    <div class="tot"><span>TOTAL DEVUELTO</span><span>${money(d.total)}</span></div>
-    <div class="firma">Firma del cliente</div>
-  </body></html>`);
-}
+// Estado de la nota credito electronica de la devolucion ante la DIAN.
+const ESTADO_DIAN = {
+  ACEPTADA: ['green', 'Aceptada'], ERROR: ['red', 'Rechazada'], PENDIENTE: ['orange', 'Pendiente'], NO_APLICA: ['gray', 'No aplica'],
+};
+const puedeEnviarDian = (d) => d && !['ACEPTADA', 'NO_APLICA'].includes(d.estadoDIAN);
 
 const puede = (user, codigo) => user?.__dev === true || (user?.permisos || []).includes(codigo);
 const fecha = (valor) => (valor ? new Date(valor).toLocaleString('es-CO', { timeZone: 'America/Bogota' }) : '—');
@@ -59,6 +43,33 @@ export default function Devoluciones() {
   const [periodo, setPeriodo] = useState('hoy');
   const [fechasHistorial, setFechasHistorial] = useState({ desde: hoy, hasta: hoy });
   const [seleccionada, setSeleccionada] = useState(null);
+  // Representacion grafica (formato de factura electronica) de la devolucion elegida.
+  const [reciboHtml, setReciboHtml] = useState(null);
+  const [enviandoDian, setEnviandoDian] = useState(false);
+  useEffect(() => {
+    if (!seleccionada) return setReciboHtml(null);
+    let vigente = true;
+    setReciboHtml(null);
+    api.get(`/devoluciones/${seleccionada.id}/recibo`)
+      .then(htmlNotaCreditoDevolucion)
+      .then((html) => { if (vigente) setReciboHtml(html); })
+      .catch((e) => notify(e.message, 'err'));
+    return () => { vigente = false; };
+  }, [seleccionada?.id, seleccionada?.estadoDIAN]);
+  const enviarDian = async (d) => {
+    setEnviandoDian(true);
+    try {
+      const r = await api.post(`/devoluciones/${d.id}/enviar-dian`, {});
+      if (r.estadoDIAN === 'ACEPTADA') notify(`Nota crédito ${doc(r.prefijo, r.numero)} aceptada por la DIAN`);
+      else notify(r.mensajeDIAN || `La DIAN no la aceptó (${r.estadoDIAN})`, 'err');
+      setHistorial((lista) => lista.map((x) => (x.id === r.id ? { ...x, ...r, siesa: x.siesa } : x)));
+      setSeleccionada((s) => (s?.id === r.id ? { ...s, ...r, siesa: s.siesa } : s));
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setEnviandoDian(false);
+    }
+  };
   const aplicarPeriodo = (valor) => {
     setPeriodo(valor);
     if (valor === 'personalizado') return;
@@ -135,6 +146,7 @@ export default function Devoluciones() {
         motivo: motivo.trim(),
       });
       notify(`Devolución ${creada.prefijo}${creada.numero} registrada por ${money(creada.total)}`);
+      if (creada.estadoDIAN === 'ERROR' || creada.estadoDIAN === 'PENDIENTE') notify(`DIAN: ${creada.mensajeDIAN || 'quedó pendiente de envío'}`, 'err');
       setFactura(null);
       setNumero('');
       cargarHistorial();
@@ -289,17 +301,19 @@ export default function Devoluciones() {
             <div className="facturas-historial-scroll">
               <table>
                 <thead>
-                  <tr><th>N°</th><th>Factura</th><th>Cliente</th><th>Total</th>{MARCA.siesa && <th>Siesa</th>}<th>Fecha</th></tr>
+                  <tr><th>N°</th><th>Factura</th><th>Cliente</th><th>Total</th><th>DIAN</th>{MARCA.siesa && <th>Siesa</th>}<th>Fecha</th></tr>
                 </thead>
                 <tbody>
                   {historial.map((d) => {
                     const [color, texto] = ESTADO_SIESA[d.siesa?.estado] || ['gray', 'Pendiente'];
+                    const [colorDian, textoDian] = ESTADO_DIAN[d.estadoDIAN] || ['orange', 'Sin enviar'];
                     return (
                       <tr key={d.id} style={{ cursor: 'pointer', ...(seleccionada?.id === d.id && { background: 'var(--panel-2)' }) }} onClick={() => setSeleccionada(d)}>
                         <td>{doc(d.prefijo, d.numero)}</td>
                         <td>{doc(d.facturaPrefijo, d.facturaNumero)}</td>
                         <td>{String(d.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()}</td>
                         <td style={{ fontWeight: 700 }}>{money(d.total)}</td>
+                        <td title={d.mensajeDIAN || ''}><Badge status={colorDian}>{textoDian}</Badge></td>
                         {MARCA.siesa && <td title={d.siesa?.mensaje || ''}><Badge status={color}>{texto}</Badge></td>}
                         <td className="mini">{fecha(d.createdAt)}</td>
                       </tr>
@@ -317,27 +331,24 @@ export default function Devoluciones() {
             <p className="empty">Selecciona una devolución para ver el detalle.</p>
           ) : (
             <div>
-              <div className="mini" style={{ textAlign: 'center', marginBottom: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>Devolución {doc(seleccionada.prefijo, seleccionada.numero)}</div>
-                <div>Factura {doc(seleccionada.facturaPrefijo, seleccionada.facturaNumero)} · {fecha(seleccionada.createdAt)}</div>
-                <div>Cliente: {String(seleccionada.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()} · {seleccionada.numeroDocumentoCliente || '222222222222'}</div>
-                <div>Medio: {seleccionada.formaPago}{seleccionada.usuarioNombre ? ` · Usuario: ${seleccionada.usuarioNombre}` : ''}</div>
+              {seleccionada.mensajeDIAN && seleccionada.estadoDIAN !== 'ACEPTADA' && (
+                <p className="mini" role="alert" style={{ color: seleccionada.estadoDIAN === 'ERROR' ? 'var(--red)' : 'var(--orange, #d97706)', marginTop: 0 }}>
+                  DIAN: {seleccionada.mensajeDIAN}
+                </p>
+              )}
+              {reciboHtml
+                ? <iframe title={`Devolución ${doc(seleccionada.prefijo, seleccionada.numero)}`} srcDoc={reciboHtml} style={{ width: '100%', height: '60vh', border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
+                : <p className="empty">Cargando…</p>}
+              <div className="row" style={{ gap: 8, marginTop: 12 }}>
+                {puedeEnviarDian(seleccionada) && (
+                  <Button variant="secondary" style={{ flex: 1 }} loading={enviandoDian} onClick={() => enviarDian(seleccionada)}>
+                    📤 Enviar a DIAN
+                  </Button>
+                )}
+                <button type="button" className="btn btn-primary" style={{ flex: 1 }} disabled={!reciboHtml} onClick={() => escribirEImprimir(abrirVentanaVacia(), reciboHtml)}>
+                  🖨️ Imprimir
+                </button>
               </div>
-              <table>
-                <tbody>
-                  {seleccionada.detalle.map((l, i) => (
-                    <tr key={i}>
-                      <td style={{ textTransform: 'uppercase' }}>{l.cantidad} {l.unidad || ''} × {l.productoNombre}</td>
-                      <td style={{ textAlign: 'right' }}>{money(l.total || 0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mini" style={{ marginTop: 10 }}><b>Motivo:</b> {seleccionada.motivo}</p>
-              <div className="total-line grand" style={{ marginTop: 8 }}><span>Total devuelto</span><span>{money(seleccionada.total)}</span></div>
-              <button type="button" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} onClick={() => imprimirDevolucion(seleccionada)}>
-                🖨️ Imprimir
-              </button>
             </div>
           )}
         </div>

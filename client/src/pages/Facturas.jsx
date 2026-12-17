@@ -105,6 +105,45 @@ export async function htmlReciboVistaPrevia(f) {
   return construirRecibo(f, null, f.estadoDIAN === 'NO_APLICA' ? 'formatoFacturaVenta' : 'formatoFactura');
 }
 
+// Devolucion con el formato de la factura electronica: es la nota credito que la referencia (datos de GET /devoluciones/:id/recibo).
+export async function htmlNotaCreditoDevolucion(rec) {
+  if (!empresaRecibo) {
+    const empresa = await api.get('/empresa').catch(() => null);
+    configurarRecibo(empresa, tipoFacturaRecibo);
+  }
+  const factura = rec.factura || null;
+  const electronica = Boolean(factura) && factura.estadoDIAN !== 'NO_APLICA' && rec.estadoDIAN !== 'NO_APLICA';
+  const impuesto = (rec.detalle || []).reduce((suma, linea) => suma + (Number(linea.iva) || 0), 0);
+  const f = {
+    id: rec.id,
+    createdAt: rec.createdAt,
+    prefijo: rec.prefijo,
+    numeroFactura: rec.numero,
+    estadoDIAN: electronica ? rec.estadoDIAN || 'PENDIENTE' : 'NO_APLICA',
+    cufe: rec.cude || '',
+    fechaAceptacion: rec.fechaAceptacion || '',
+    firmaDigital: '',
+    cliente: factura?.cliente || { nombre: rec.nombreCliente, numeroDocumento: rec.numeroDocumentoCliente },
+    compania: factura?.compania || null,
+    apertura: factura?.apertura || null,
+    usuario: { nombre: rec.usuarioNombre || '' },
+    metodoPago: rec.formaPago,
+    detalle: rec.detalle || [],
+    subtotal: Number(rec.total) - impuesto,
+    total: Number(rec.total),
+    notaCredito: {
+      factura: factura ? `${factura.prefijo ? `${factura.prefijo}-` : ''}${factura.numeroFactura}` : `${rec.facturaPrefijo ? `${rec.facturaPrefijo}-` : ''}${rec.facturaNumero}`,
+      fechaFactura: factura?.createdAt || null,
+      cufeFactura: factura?.cufe || '',
+      concepto: factura && Math.abs(Number(rec.total) - Number(factura.total) - (Number(factura.propina) || 0)) < 1
+        ? '2 - ANULACIÓN DE FACTURA ELECTRÓNICA'
+        : '1 - DEVOLUCIÓN PARCIAL DE LOS BIENES',
+      motivo: rec.motivo || '',
+    },
+  };
+  return construirRecibo(f, null, electronica ? 'formatoFactura' : 'formatoFacturaVenta');
+}
+
 // HTML de la tirilla de la factura (impresion y PDF para el correo).
 async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   const dt = new Date(f.createdAt);
@@ -142,7 +181,8 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   // CUFE, fecha de aceptacion y firma digital los entrega el proveedor tecnologico al conectar. Sin integracion quedan en blanco.
   // Si la factura no es electronica (Factura de venta, estadoDIAN='NO_APLICA') no debe mostrarse nada de CUFE/QR/bloque legal DIAN.
   const esElectronica = f.estadoDIAN !== 'NO_APLICA';
-  if (esElectronica && f.id && f.numeroFactus && (!f.fechaAceptacion || !f.firmaDigital)) {
+  const nc = f.notaCredito || null;
+  if (!nc && esElectronica && f.id && f.numeroFactus && (!f.fechaAceptacion || !f.firmaDigital)) {
     try {
       const validacion = await api.post(`/facturas/${f.id}/validacion-dian`, {});
       f = { ...f, fechaAceptacion: validacion?.fechaAceptacion || f.fechaAceptacion, firmaDigital: validacion?.firmaDigital || f.firmaDigital };
@@ -264,7 +304,7 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
       }).join('')
     : '';
 
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Factura ${numeroVisible(f)}</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${nc ? 'Nota crédito' : 'Factura'} ${numeroVisible(f)}</title>
   <style>
     ${estiloPagina(await formatoDe(campoFormato))}
     /* Factura: letra monoespaciada en negrita (estilo ticket de almacen de cadena), nitida en papel termico */
@@ -322,10 +362,19 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
       <div><b>Cajero:</b> ${esc((f.usuario?.nombre || '').toUpperCase())}</div>
       <div><b>${esElectronica ? 'Fecha y hora de generación' : 'Fecha'}:</b> ${fechaDia} ${esElectronica ? '' : '&nbsp; <b>Hora:</b> '}${horaDia}</div>
     </div>
-    <div class="doc">${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}</div>
+    <div class="doc">${nc
+      ? `${esElectronica ? 'NOTA CRÉDITO ELECTRÓNICA' : 'NOTA CRÉDITO'} ${esc(numeroVisible(f))}`
+      : `${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}`}</div>
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
+    ${nc && esElectronica && f.estadoDIAN !== 'ACEPTADA' ? '<div class="doc">*** PENDIENTE DE VALIDACIÓN DIAN ***</div>' : ''}
+    ${nc ? `<div class="info">
+      <div><b>Factura que afecta:</b> ${esc(nc.factura)}${nc.fechaFactura ? ` · ${esc(new Date(nc.fechaFactura).toLocaleDateString('es-CO'))}` : ''}</div>
+      ${nc.cufeFactura ? `<div class="legal" style="margin:0"><b>CUFE factura:</b> ${esc(nc.cufeFactura)}</div>` : ''}
+      <div><b>Concepto:</b> ${esc(nc.concepto)}</div>
+      <div><b>Motivo:</b> ${esc(String(nc.motivo).toUpperCase())}</div>
+    </div>` : ''}
     <div class="info">
-      <div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>
+      ${nc ? '' : `<div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>`}
       <div><b>Condición de Pago:</b> ${esc(condPago)}</div>
       <div><b>Cliente:</b> ${esc(nombreCli)}</div>
       <div><b>Nit/C.C.:</b> ${esc(docCli)}</div>
@@ -344,7 +393,7 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
     <hr class="hr" />
     <div class="tot"><span>Subtotal</span><span>${money(f.subtotal)}</span></div>
     ${impuestosHtml || `<div class="tot"><span>Impuesto (${f.impuestoPct}%)</span><span>${money(f.impuesto)}</span></div>`}
-    <div class="tot grand"><span>TOTAL</span><span>${money(f.total)}</span></div>
+    <div class="tot grand"><span>${nc ? 'TOTAL DEVUELTO' : 'TOTAL'}</span><span>${money(f.total)}</span></div>
     <div class="tot"><span>Kilos: ${formatoCantidad(totalKilos, 2)}</span><span>Unidades: ${formatoCantidad(totalUnidades)}</span></div>
     ${infoTributariaHtml}
     <hr class="hr" />
@@ -370,13 +419,13 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
       : '')}
     ${esElectronica ? `<hr class="hr" />
     <div class="legal">
-      <div class="legal-tit">AUTORIZACIÓN NUMERACIÓN DE FACTURACIÓN</div>
+      ${nc ? '' : `<div class="legal-tit">AUTORIZACIÓN NUMERACIÓN DE FACTURACIÓN</div>
       <div>Numero: ${esc(auth.numero)}</div>
       <div>Prefijo: ${esc(preF)}</div>
       <div>Numeracion: ${esc(auth.estado)}</div>
       <div>Fecha de autorización: ${esc(auth.vigDesde)}</div>
       <div>Rango: desde ${esc(auth.rangoDesde)} hasta ${esc(auth.rangoHasta)}</div>
-      <div>Vigencia: desde ${esc(auth.vigDesde)} hasta ${esc(auth.vigHasta)}${auth.vigMeses ? ` - ${esc(auth.vigMeses)}` : ''}</div>
+      <div>Vigencia: desde ${esc(auth.vigDesde)} hasta ${esc(auth.vigHasta)}${auth.vigMeses ? ` - ${esc(auth.vigMeses)}` : ''}</div>`}
       <div class="legal-c">
         <div style="text-align:left">Elaborado. ${esc(auth.elaboradoPor)}</div>
         ${softwareHtml}
@@ -384,9 +433,9 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
         <div>NIT: ${esc(auth.proveedorNit)}</div>
       </div>
       <div class="legal-b">${qrImg ? `<div class="legal-qr">${qrImg}</div>` : ''}</div>
-      <div class="legal-b"><b>CUFE:</b>${esc(cufe)}</div>
+      <div class="legal-b"><b>${nc ? 'CUDE' : 'CUFE'}:</b>${esc(cufe)}</div>
       <div class="legal-b"><b>Fecha y hora de validación DIAN:</b> ${esc(fechaAceptacion)}</div>
-      <div class="legal-b"><b>Firma Digital:</b>${esc(firmaDigital)}</div>
+      ${nc ? '' : `<div class="legal-b"><b>Firma Digital:</b>${esc(firmaDigital)}</div>`}
     </div>` : ''}
     ${(f.metodoPago && f.metodoPago.includes(' + ')) ? `<div class="tot"><span>Medio de pago:</span><span></span></div>` : ''}
     ${pagoHtml}
@@ -396,7 +445,9 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
       : ''}
     ${impresorHtml}
     <div class="pie">
-      <div class="big">¡Gracias por su compra!</div>
+      ${nc
+        ? '<div style="margin-top:26px;border-top:1px solid #000;padding-top:2px">Firma del cliente</div>'
+        : '<div class="big">¡Gracias por su compra!</div>'}
       <div>${esc(nombreEmisor)}</div>
     </div>
   </body></html>`;

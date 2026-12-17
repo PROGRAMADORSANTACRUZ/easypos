@@ -1548,6 +1548,13 @@ model Devolucion {
   usuarioId              String?             @db.Uuid @map("UsuarioId")
   usuarioNombre          String?             @db.VarChar(100) @map("UsuarioNombre")
   createdAt              DateTime            @default(now()) @map("FechaCreacion")
+  // Nota credito electronica (Factus) que referencia la factura: PENDIENTE | ACEPTADA | ERROR | NO_APLICA
+  estadoDIAN             String?             @db.VarChar(50) @map("EstadoDIAN")
+  cude                   String?             @db.VarChar(200) @map("CUDE")
+  numeroFactus           String?             @db.VarChar(50) @map("NumeroFactus")
+  pdfPath                String?             @map("PdfPath")
+  fechaAceptacion        String?             @db.VarChar(40) @map("FechaValidacionDIAN")
+  mensajeDIAN            String?             @db.VarChar(600) @map("MensajeDIAN")
   detalle                DevolucionDetalle[]
 
   @@unique([companiaCodigo, centroOperacionCodigo, tipoDocumentoCodigo, numero])

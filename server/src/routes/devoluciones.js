@@ -11,6 +11,7 @@ import { calcularInsumosRequeridos, revertirInsumos } from '../inventarioKits.js
 import { esMedioEfectivo } from '../pagosFactura.js';
 import { armarLineasDevolucion, disponiblesPorLinea, mediosDeFactura, registrosFacturaDevolucion, totalDevolucion } from '../devolucionesNucleo.js';
 import { CODIGO_PRODUCTO_PROPINA } from '../facturaLineas.js';
+import { crearNotaCreditoDevolucionFactus, motivoRechazoFactus } from '../factus.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -103,6 +104,99 @@ router.get('/', wrap(async (req, res) => {
   }) : [];
   const siesa = new Map(logs.map((log) => [log.tipo.slice('DEVOLUCION:'.length), { estado: log.estado, mensaje: log.mensaje }]));
   res.json(devoluciones.map((d) => ({ ...d, siesa: siesa.get(d.id) || null })));
+}));
+
+// Factura electronica de la devolucion con lo necesario para la nota credito y su representacion grafica.
+async function facturaDeDevolucion(devolucion) {
+  if (devolucion.origen !== 'factura') return null;
+  return prisma.factura.findUnique({
+    where: { id: devolucion.facturaId },
+    include: {
+      cliente: true, compania: true, usuario: true, apertura: { include: { caja: true } },
+      detalle: { include: { producto: { include: { impuesto: true } } } },
+    },
+  });
+}
+
+// Lineas devueltas sobre las de la factura: cantidad y total devueltos, con el IVA proporcional de la linea original.
+export function lineasDevueltasConImpuesto(detalleDevolucion, detalleFactura) {
+  const porId = new Map((detalleFactura || []).map((linea) => [linea.id, linea]));
+  return detalleDevolucion.map((devuelta) => {
+    const original = porId.get(devuelta.facturaDetalleId) || {};
+    const totalOriginal = Number(original.total) || 0;
+    const proporcion = totalOriginal > 0
+      ? Number(devuelta.total) / totalOriginal
+      : (Number(original.cantidad) > 0 ? Number(devuelta.cantidad) / Number(original.cantidad) : 0);
+    return {
+      ...original,
+      productoCodigo: devuelta.productoCodigo || original.productoCodigo,
+      productoNombre: devuelta.productoNombre || original.productoNombre,
+      unidad: devuelta.unidad || original.unidad,
+      cantidad: Number(devuelta.cantidad),
+      precioUnitario: Number(devuelta.precioUnitario) || Number(original.precioUnitario) || 0,
+      total: Number(devuelta.total),
+      iva: Math.round((Number(original.iva) || 0) * proporcion * 100) / 100,
+    };
+  });
+}
+
+// Reporta la devolucion a la DIAN como nota credito que referencia la factura. Nunca lanza: deja el estado y el motivo.
+async function reportarDevolucionDian(id) {
+  const devolucion = await prisma.devolucion.findUnique({ where: { id: String(id) }, include: { detalle: true } });
+  if (!devolucion) return null;
+  if (devolucion.estadoDIAN === 'ACEPTADA') return devolucion;
+  const guardar = (data) => prisma.devolucion.update({ where: { id: devolucion.id }, data, include: { detalle: true } });
+  const factura = await facturaDeDevolucion(devolucion);
+  if (!factura || factura.estadoDIAN === 'NO_APLICA') {
+    return guardar({ estadoDIAN: 'NO_APLICA', mensajeDIAN: 'La factura no es electrónica: no se reporta a la DIAN' });
+  }
+  if (factura.estadoDIAN !== 'ACEPTADA' || !factura.numeroFactus) {
+    return guardar({
+      estadoDIAN: 'PENDIENTE',
+      mensajeDIAN: `Primero envía a la DIAN la factura ${documento(factura)} (está ${String(factura.estadoDIAN || 'pendiente').toLowerCase()})`,
+    });
+  }
+  try {
+    const lineas = lineasDevueltasConImpuesto(devolucion.detalle, factura.detalle);
+    const respuesta = await crearNotaCreditoDevolucionFactus({ devolucion, factura, lineas });
+    const nota = { ...(respuesta?.data || {}), ...(respuesta?.data?.credit_note || {}) };
+    return guardar({
+      estadoDIAN: 'ACEPTADA',
+      cude: nota.cude || nota.cufe || null,
+      numeroFactus: nota.number || null,
+      pdfPath: nota.public_url || nota.links?.public_url || respuesta?.data?.links?.public_url || null,
+      fechaAceptacion: nota.validated_at || null,
+      mensajeDIAN: null,
+    });
+  } catch (error) {
+    console.error('Factus: fallo la nota credito de la devolucion', devolucion.id, error.message, JSON.stringify(error.detalle));
+    return guardar({ estadoDIAN: 'ERROR', mensajeDIAN: motivoRechazoFactus(error).slice(0, 600) });
+  }
+}
+
+// Envia (o reintenta) la nota credito de la devolucion a la DIAN, cruzada con su factura.
+router.post('/:id/enviar-dian', wrap(async (req, res) => {
+  const existe = await prisma.devolucion.findFirst({ where: { id: String(req.params.id), AND: [filtroCentros(req.usuario)] }, select: { id: true } });
+  if (!existe) return res.status(404).json({ error: 'Devolución no encontrada' });
+  const devolucion = await reportarDevolucionDian(existe.id);
+  await auditar({ req, accion: 'EDITAR', entidad: 'devolucion', entidadId: devolucion.id, detalle: `Envio a DIAN • ${devolucion.estadoDIAN}` });
+  res.json(devolucion);
+}));
+
+// Datos para la representacion grafica de la nota credito (mismo formato de la factura electronica).
+router.get('/:id/recibo', wrap(async (req, res) => {
+  const devolucion = await prisma.devolucion.findFirst({ where: { id: String(req.params.id), AND: [filtroCentros(req.usuario)] }, include: { detalle: true } });
+  if (!devolucion) return res.status(404).json({ error: 'Devolución no encontrada' });
+  const factura = await facturaDeDevolucion(devolucion);
+  res.json({
+    ...devolucion,
+    detalle: lineasDevueltasConImpuesto(devolucion.detalle, factura?.detalle || []),
+    factura: factura ? {
+      id: factura.id, prefijo: factura.prefijo, numeroFactura: factura.numeroFactura, createdAt: factura.createdAt,
+      cufe: factura.cufe, numeroFactus: factura.numeroFactus, estadoDIAN: factura.estadoDIAN, total: factura.total, propina: factura.propina,
+      cliente: factura.cliente, compania: factura.compania, apertura: factura.apertura,
+    } : null,
+  });
 }));
 
 // body: { origen, facturaId, items: [{ detalleId, cantidad }], formaPago, motivo }
@@ -201,7 +295,9 @@ router.post('/', wrap(async (req, res) => {
     req, accion: 'CREAR', entidad: 'devolucion', entidadId: devolucion.id,
     detalle: `${devolucion.prefijo}${devolucion.numero} de ${documento(factura)} por ${devolucion.total} en ${formaPago}${medioOriginal ? '' : ' (medio distinto al de la factura)'}`,
   });
-  res.status(201).json(devolucion);
+  // Nota credito electronica a la DIAN; si falla, la devolucion queda registrada y se reenvia desde el historial.
+  const reportada = await reportarDevolucionDian(devolucion.id).catch(() => null);
+  res.status(201).json(reportada || devolucion);
 }));
 
 export default router;
