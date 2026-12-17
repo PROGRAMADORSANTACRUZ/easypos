@@ -4,6 +4,30 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, money } from '../api.js';
 import { diaColombia } from '../fechaComercial.js';
 import { useToast } from '../App.jsx';
+import { Icon } from '../icons.jsx';
+import { Modal, Button } from './ui/index.jsx';
+import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
+import { htmlReciboVistaPrevia } from '../pages/Facturas.jsx';
+
+const escapar = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+
+// Tirilla simple de una devolucion (documento, factura, cliente, productos, motivo y total).
+function htmlDevolucion(d) {
+  const filas = (d.detalle || []).map((l) => `<tr><td>${escapar(l.cantidad)} ${escapar(l.unidad || '')}</td><td>${escapar(String(l.productoNombre || '').toUpperCase())}</td></tr>`).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Devolución ${escapar(d.numero)}</title><style>
+    body { font-family: Consolas, 'Courier New', monospace; font-weight: 700; font-size: 12px; padding: 3mm 4mm; color: #000; }
+    .t { text-align: center; font-size: 14px; font-weight: 900; margin-bottom: 6px; } .hr { border-top: 1px dashed #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; vertical-align: top; } .tot { display: flex; justify-content: space-between; font-size: 14px; }
+  </style></head><body>
+    <div class="t">DEVOLUCIÓN ${escapar(d.numero)}</div>
+    <div>${escapar(d.etiqueta)}</div>
+    <div>Cliente: ${escapar(String(d.persona).toUpperCase())}${d.nit ? ` · ${escapar(d.nit)}` : ''}</div>
+    <div>Fecha: ${new Date(d.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</div>
+    <div class="hr"></div><table><tbody>${filas}</tbody></table><div class="hr"></div>
+    ${d.motivo ? `<div>Motivo: ${escapar(d.motivo)}</div>` : ''}
+    <div class="tot"><span>TOTAL DEVUELTO</span><span>${money(-d.total)}</span></div>
+  </body></html>`;
+}
 
 const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const numero = (prefijo, consecutivo) => `${prefijo || ''}${prefijo ? '-' : ''}${consecutivo ?? ''}`;
@@ -37,6 +61,23 @@ export default function HistorialFacturasDevoluciones() {
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(null);
   const [busqueda, setBusqueda] = useState('');
+  // Vista previa (ojito): { titulo, html } de la factura o devolucion elegida.
+  const [vista, setVista] = useState(null);
+  const verDocumento = async (d) => {
+    try {
+      if (d.tipo === 'DEVOLUCION') return setVista({ titulo: `Devolución ${d.numero}`, html: htmlDevolucion(d) });
+      setVista({ titulo: `Factura ${d.numero}`, html: null });
+      const factura = await api.get(`/facturas/${d.id}`);
+      setVista({ titulo: `Factura ${d.numero}`, html: await htmlReciboVistaPrevia(factura) });
+    } catch (e) {
+      setVista(null);
+      notify(e.message, 'err');
+    }
+  };
+  const imprimirVista = () => {
+    if (!vista?.html) return;
+    escribirEImprimir(abrirVentanaVacia(), vista.html);
+  };
 
   const cargarPendientes = () => {
     api.get('/facturas/pendientes-dian').then(setPendientes).catch(() => setPendientes([]));
@@ -89,7 +130,7 @@ export default function HistorialFacturasDevoluciones() {
     const devs = devoluciones.map((d) => ({
       id: d.id, tipo: 'DEVOLUCION', etiqueta: `Devolución de ${numero(d.facturaPrefijo, d.facturaNumero)}`, numero: numero(d.prefijo, d.numero),
       createdAt: d.createdAt, mesa: null, persona: d.nombreCliente || 'CONSUMIDOR FINAL', total: -(Number(d.total) || 0), motivo: d.motivo,
-      nit: d.numeroDocumentoCliente || '',
+      nit: d.numeroDocumentoCliente || '', detalle: d.detalle || [],
     }));
     // Buscador por numero de documento (RM1C-150 o 150) o por NIT / cedula del cliente.
     const q = busqueda.trim().toUpperCase().replace(/[\s-]/g, '');
@@ -124,6 +165,23 @@ export default function HistorialFacturasDevoluciones() {
 
   return (
     <div className="grid grid-2">
+      {vista && (
+        <Modal
+          title={vista.titulo}
+          onClose={() => setVista(null)}
+          size="md"
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setVista(null)}>Cerrar</Button>
+              <Button variant="primary" icon="receipt" disabled={!vista.html} onClick={imprimirVista}>Imprimir</Button>
+            </>
+          )}
+        >
+          {vista.html
+            ? <iframe title={vista.titulo} srcDoc={vista.html} style={{ width: '100%', height: '65vh', border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
+            : <p className="empty">Cargando…</p>}
+        </Modal>
+      )}
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>Historial de facturas y devoluciones</h3>
@@ -158,11 +216,16 @@ export default function HistorialFacturasDevoluciones() {
         <div className="facturas-historial-scroll">
           <table>
             <thead>
-              <tr><th>N°</th><th>Tipo</th><th>Mesa</th><th>Mesera / cliente</th><th>NIT / C.C.</th><th>Total</th><th>DIAN</th><th>Fecha</th></tr>
+              <tr><th></th><th>N°</th><th>Tipo</th><th>Mesa</th><th>Mesera / cliente</th><th>NIT / C.C.</th><th>Total</th><th>DIAN</th><th>Fecha</th></tr>
             </thead>
             <tbody>
               {documentos.map((d) => (
                 <tr key={`${d.tipo}-${d.id}`}>
+                  <td style={{ width: 36 }}>
+                    <button type="button" className="btn btn-sm" title="Ver e imprimir" aria-label={`Ver ${d.numero}`} onClick={() => verDocumento(d)}>
+                      <Icon name="eye" size={16} />
+                    </button>
+                  </td>
                   <td>{d.numero}</td>
                   <td className="mini">{d.tipo === 'DEVOLUCION' ? <span className="badge orange" title={d.motivo || ''}>{d.etiqueta}</span> : d.etiqueta}</td>
                   <td>{d.mesa ?? (d.tipo === 'FACTURA' ? <span className="badge orange">Directa</span> : '—')}</td>
@@ -173,7 +236,7 @@ export default function HistorialFacturasDevoluciones() {
                   <td className="mini">{fechaHora(d.createdAt)}</td>
                 </tr>
               ))}
-              {!cargando && documentos.length === 0 && <tr><td colSpan={8} className="empty">No hay facturas ni devoluciones en el periodo.</td></tr>}
+              {!cargando && documentos.length === 0 && <tr><td colSpan={9} className="empty">No hay facturas ni devoluciones en el periodo.</td></tr>}
             </tbody>
           </table>
         </div>

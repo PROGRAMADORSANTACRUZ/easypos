@@ -96,6 +96,15 @@ export async function enviarFacturaCorreo(f, { email } = {}) {
   return api.post(`/facturas/${f.id}/enviar-correo`, { pdfBase64, ...(email && { email }) });
 }
 
+// Vista previa de la tirilla desde otras pantallas (ej. reportes): carga los datos del emisor si faltan.
+export async function htmlReciboVistaPrevia(f) {
+  if (!empresaRecibo) {
+    const empresa = await api.get('/empresa').catch(() => null);
+    configurarRecibo(empresa, tipoFacturaRecibo);
+  }
+  return construirRecibo(f, null, f.estadoDIAN === 'NO_APLICA' ? 'formatoFacturaVenta' : 'formatoFactura');
+}
+
 // HTML de la tirilla de la factura (impresion y PDF para el correo).
 async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   const dt = new Date(f.createdAt);
@@ -108,8 +117,8 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   const cli = f.cliente || null;
   const nombreCli = (cli?.nombre || f.pedido?.cliente || 'CONSUMIDOR FINAL').toUpperCase();
   const docCli = cli?.numeroDocumento || cli?.documento || '222222222222';
-  // Bloque legal de autorizacion DIAN. Rango y vigencia salen del Tipo de documento FACTURA activo.
-  const tipoDoc = tipoFacturaRecibo || {};
+  // Bloque legal de autorizacion DIAN: el tipo de documento con que se emitio la factura (o el FACTURA activo).
+  const tipoDoc = (f.estadoDIAN !== 'NO_APLICA' && f.tipoDocumento?.nroResolucion ? f.tipoDocumento : tipoFacturaRecibo) || {};
   // Las fechas de resolución son días calendario guardados a medianoche UTC: se leen en UTC para no restar un día en Colombia.
   const diaUtc = (v) => { if (!v) return null; const d = new Date(v); return isNaN(d) ? null : { a: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
   const fFecha = (v) => { const x = diaUtc(v); return x ? `${x.a}/${String(x.m).padStart(2, '0')}/${String(x.d).padStart(2, '0')}` : ''; };
