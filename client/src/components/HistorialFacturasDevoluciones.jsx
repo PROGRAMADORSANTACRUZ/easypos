@@ -36,6 +36,7 @@ export default function HistorialFacturasDevoluciones() {
   const [enviadas, setEnviadas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(null);
+  const [busqueda, setBusqueda] = useState('');
 
   const cargarPendientes = () => {
     api.get('/facturas/pendientes-dian').then(setPendientes).catch(() => setPendientes([]));
@@ -83,13 +84,23 @@ export default function HistorialFacturasDevoluciones() {
       id: f.id, tipo: f.tipo, etiqueta: f.etiqueta, numero: numero(f.prefijo, f.numeroFactura), createdAt: f.createdAt,
       mesa: f.pedido?.mesa?.numero ?? null, persona: f.pedido?.mesera?.nombre || f.cliente?.nombre || f.nombreCliente || 'CONSUMIDOR FINAL',
       total: (Number(f.total) || 0) + (Number(f.propina) || 0), estadoDIAN: f.estadoDIAN, numeroFactus: f.numeroFactus, pdfPath: f.pdfPath,
+      nit: f.numeroDocumentoCliente || f.cliente?.numeroDocumento || f.cliente?.documento || '',
     }));
     const devs = devoluciones.map((d) => ({
       id: d.id, tipo: 'DEVOLUCION', etiqueta: `Devolución de ${numero(d.facturaPrefijo, d.facturaNumero)}`, numero: numero(d.prefijo, d.numero),
       createdAt: d.createdAt, mesa: null, persona: d.nombreCliente || 'CONSUMIDOR FINAL', total: -(Number(d.total) || 0), motivo: d.motivo,
+      nit: d.numeroDocumentoCliente || '',
     }));
-    return [...filas, ...devs].filter((d) => enRango(d.createdAt)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [facturas, ventas, devoluciones, filtro]);
+    // Buscador por numero de documento (RM1C-150 o 150) o por NIT / cedula del cliente.
+    const q = busqueda.trim().toUpperCase().replace(/[\s-]/g, '');
+    const digitos = q.replace(/\D/g, '');
+    const coincide = (d) => !q || d.numero.toUpperCase().replace(/-/g, '').includes(q)
+      || (digitos && String(d.nit).replace(/\D/g, '').includes(digitos));
+    return [...filas, ...devs].filter((d) => enRango(d.createdAt) && coincide(d)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [facturas, ventas, devoluciones, filtro, busqueda]);
+
+  // Fecha de cada factura enviada (por su consecutivo POS), para verla junto al orden de envio.
+  const fechaFactura = useMemo(() => new Map(facturas.map((f) => [numero(f.prefijo, f.numeroFactura), f.createdAt])), [facturas]);
 
   const totales = documentos.reduce((acc, d) => {
     if (d.tipo === 'DEVOLUCION') { acc.devoluciones += -d.total; acc.nDev += 1; } else { acc.facturas += d.total; acc.nFac += 1; }
@@ -136,6 +147,10 @@ export default function HistorialFacturasDevoluciones() {
             <label htmlFor="hfd-hasta">Fecha final</label>
             <input id="hfd-hasta" type="date" value={filtro.hasta} onChange={(e) => { setPeriodo('personalizado'); setFiltro((f) => ({ ...f, hasta: e.target.value })); }} />
           </div>
+          <div className="field" style={{ margin: 0, flex: '1 1 200px' }}>
+            <label htmlFor="hfd-buscar">Buscar</label>
+            <input id="hfd-buscar" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="N° de documento o NIT / cédula" />
+          </div>
         </div>
         <div className="mini" style={{ marginBottom: 8 }}>
           {totales.nFac} factura(s) · {money(totales.facturas)} &nbsp;|&nbsp; {totales.nDev} devolución(es) · −{money(totales.devoluciones)} &nbsp;|&nbsp; Neto {money(totales.facturas - totales.devoluciones)}
@@ -143,7 +158,7 @@ export default function HistorialFacturasDevoluciones() {
         <div className="facturas-historial-scroll">
           <table>
             <thead>
-              <tr><th>N°</th><th>Tipo</th><th>Mesa</th><th>Mesera / cliente</th><th>Total</th><th>DIAN</th><th>Fecha</th></tr>
+              <tr><th>N°</th><th>Tipo</th><th>Mesa</th><th>Mesera / cliente</th><th>NIT / C.C.</th><th>Total</th><th>DIAN</th><th>Fecha</th></tr>
             </thead>
             <tbody>
               {documentos.map((d) => (
@@ -152,12 +167,13 @@ export default function HistorialFacturasDevoluciones() {
                   <td className="mini">{d.tipo === 'DEVOLUCION' ? <span className="badge orange" title={d.motivo || ''}>{d.etiqueta}</span> : d.etiqueta}</td>
                   <td>{d.mesa ?? (d.tipo === 'FACTURA' ? <span className="badge orange">Directa</span> : '—')}</td>
                   <td>{String(d.persona).toUpperCase()}</td>
+                  <td className="mini">{d.nit || '—'}</td>
                   <td style={{ fontWeight: 700, color: d.total < 0 ? 'var(--red)' : undefined }}>{d.total < 0 ? `−${money(-d.total)}` : money(d.total)}</td>
                   <td><EstadoDian documento={d} /></td>
                   <td className="mini">{fechaHora(d.createdAt)}</td>
                 </tr>
               ))}
-              {!cargando && documentos.length === 0 && <tr><td colSpan={7} className="empty">No hay facturas ni devoluciones en el periodo.</td></tr>}
+              {!cargando && documentos.length === 0 && <tr><td colSpan={8} className="empty">No hay facturas ni devoluciones en el periodo.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -205,12 +221,13 @@ export default function HistorialFacturasDevoluciones() {
         ) : (
           <div className="facturas-historial-scroll">
             <table>
-              <thead><tr><th>#</th><th>N° POS</th><th>N° DIAN</th><th>Enviada</th></tr></thead>
+              <thead><tr><th>#</th><th>Consecutivo POS</th><th>Fecha factura</th><th>N° DIAN</th><th>Enviada</th></tr></thead>
               <tbody>
                 {enviadas.map((e, indice) => (
                   <tr key={`${e.numeroPos}-${e.fecha}`}>
                     <td className="mini">{indice + 1}</td>
-                    <td>{e.numeroPos}</td>
+                    <td style={{ fontWeight: 700 }}>{e.numeroPos}</td>
+                    <td className="mini">{fechaFactura.get(e.numeroPos) ? fechaHora(fechaFactura.get(e.numeroPos)) : '—'}</td>
                     <td>
                       {e.numeroDian || '—'}
                       {e.coincide === false && <span className="badge" style={{ marginLeft: 6, background: 'var(--red-soft)', color: 'var(--red)' }} title="El número DIAN no coincide con el del POS">No coincide</span>}
