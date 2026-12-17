@@ -389,15 +389,16 @@ router.get('/', wrap(async (req, res) => {
 
 // Facturas electronicas que aun no tienen validez real ante la DIAN (prueba, error, sin reportar o aceptadas solo en
 // el sandbox de Factus), de la mas antigua a la mas nueva, para enviarlas una por una con "Enviar pendientes a la DIAN".
+// ?mias=1 solo las del usuario en sesion (alerta antes de cerrar sesion).
 router.get('/pendientes-dian', wrap(async (req, res) => {
   const facturas = await prisma.factura.findMany({
-    where: { AND: [filtroCentrosUsuario(req.usuario)] },
-    select: { id: true, prefijo: true, numeroFactura: true, estadoDIAN: true, numeroFactus: true, pdfPath: true, total: true },
+    where: { AND: [filtroCentrosUsuario(req.usuario), ...(req.query.mias === '1' ? [{ usuarioId: req.usuario?.id || '-' }] : [])] },
+    select: { id: true, prefijo: true, numeroFactura: true, estadoDIAN: true, numeroFactus: true, pdfPath: true, total: true, createdAt: true, nombreCliente: true },
   });
   const pendientes = facturas
     .filter((factura) => puedeReenviarDian(factura))
     .sort((a, b) => Number(a.numeroFactura) - Number(b.numeroFactura))
-    .map(({ id, prefijo, numeroFactura, estadoDIAN, total }) => ({ id, prefijo, numeroFactura, estadoDIAN, total }));
+    .map(({ id, prefijo, numeroFactura, estadoDIAN, total, createdAt, nombreCliente, numeroFactus, pdfPath }) => ({ id, prefijo, numeroFactura, estadoDIAN, total, createdAt, nombreCliente, numeroFactus, pdfPath }));
   res.json(pendientes);
 }));
 

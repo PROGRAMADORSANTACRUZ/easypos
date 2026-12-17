@@ -339,6 +339,19 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  // La app pide confirmar el cierre si el usuario dejo facturas sin enviar a la DIAN (beforeunload).
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const respuesta = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Volver y enviarlas', 'Salir de todas formas'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Facturas sin enviar a la DIAN',
+      message: 'Tienes facturas electrónicas sin enviar a la DIAN.',
+      detail: 'Envíalas desde Facturación o desde Reportes → Historial de facturas y devoluciones antes de salir.',
+    });
+    if (respuesta === 1) event.preventDefault();
+  });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(CLIENT_URL);
 }

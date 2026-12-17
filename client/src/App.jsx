@@ -132,6 +132,7 @@ const REPORTES_NAV = [
   { id: 'mesa', nombre: 'Ventas por mesa' },
   { id: 'formapago', nombre: 'Ventas por forma de pago' },
   { id: 'facturas', nombre: 'Detalle de facturas' },
+  { id: 'historial-facturas', nombre: 'Historial de facturas y devoluciones' },
   { id: 'resumen-facturas-notas', nombre: 'Resumen de facturas y notas' },
   { id: 'revision-diaria-pdv', nombre: 'Revisión diaria PDV' },
   { id: 'movimientos-caja', nombre: 'Movimientos de caja' },
@@ -417,10 +418,39 @@ export default function App() {
   }, [navigate]);
 
   const logout = useCallback(async () => {
+    // Antes de salir: si el usuario dejo facturas electronicas sin enviar a la DIAN, se le avisa.
+    if (puede(user, 'facturas.ver')) {
+      const pendientes = await api.get('/facturas/pendientes-dian?mias=1').catch(() => []);
+      if (pendientes.length) {
+        const lista = pendientes.slice(0, 5).map((f) => `${f.prefijo}-${f.numeroFactura}`).join(', ');
+        const salir = window.confirm(`⚠️ Tienes ${pendientes.length} factura(s) sin enviar a la DIAN (${lista}${pendientes.length > 5 ? '…' : ''}).\n\nEnvíalas desde Facturación o desde Reportes → Historial de facturas y devoluciones.\n\n¿Cerrar sesión de todas formas?`);
+        if (!salir) return false;
+      }
+    }
     try { await api.post('/usuarios/logout', {}); } catch { /* limpiar la interfaz aunque falle la red */ }
     limpiarSesionActual();
     setUser(null);
-  }, []);
+    return true;
+  }, [user]);
+
+  // Facturas del usuario sin enviar a la DIAN: si quedan, al cerrar la ventana o el programa se pide confirmar.
+  const [pendientesDian, setPendientesDian] = useState(0);
+  useEffect(() => {
+    if (!user || !puede(user, 'facturas.ver')) { setPendientesDian(0); return undefined; }
+    let vivo = true;
+    const revisar = () => api.get('/facturas/pendientes-dian?mias=1')
+      .then((lista) => { if (vivo) setPendientesDian(lista.length); })
+      .catch(() => {});
+    revisar();
+    const intervalo = setInterval(revisar, 60_000);
+    return () => { vivo = false; clearInterval(intervalo); };
+  }, [user]);
+  useEffect(() => {
+    if (!pendientesDian) return undefined;
+    const aviso = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', aviso);
+    return () => window.removeEventListener('beforeunload', aviso);
+  }, [pendientesDian]);
 
   const enReportes = location.pathname.startsWith('/reportes');
   const repActivo = new URLSearchParams(location.search).get('r') || 'totales';

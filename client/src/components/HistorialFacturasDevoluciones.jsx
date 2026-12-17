@@ -1,0 +1,197 @@
+// Reporte "Historial de facturas y devoluciones": a la izquierda el historial del periodo (mismo visual del
+// historial de Facturacion) y a la derecha las facturas electronicas que aun no se han enviado a la DIAN.
+import { useEffect, useMemo, useState } from 'react';
+import { api, money } from '../api.js';
+import { diaColombia } from '../fechaComercial.js';
+import { useToast } from '../App.jsx';
+
+const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const numero = (prefijo, consecutivo) => `${prefijo || ''}${prefijo ? '-' : ''}${consecutivo ?? ''}`;
+const fechaHora = (valor) => new Date(valor).toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+const aceptadaEnPruebas = (f) => f?.estadoDIAN === 'ACEPTADA'
+  && (/^SETP/i.test(String(f.numeroFactus || '')) || /sandbox/i.test(String(f.pdfPath || '')));
+
+function EstadoDian({ documento }) {
+  if (documento.tipo === 'DEVOLUCION') return <span className="badge gray">—</span>;
+  const estado = documento.estadoDIAN;
+  if (estado === 'NO_APLICA') return <span className="badge gray">No aplica</span>;
+  if (estado === 'ACEPTADA') {
+    return <span className="badge" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>{aceptadaEnPruebas(documento) ? 'Aceptada (pruebas)' : 'Aceptada'}</span>;
+  }
+  if (estado === 'ERROR') return <span className="badge" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>Error</span>;
+  if (estado === 'PRUEBA') return <span className="badge orange">Prueba</span>;
+  return <span className="badge orange">Pendiente</span>;
+}
+
+export default function HistorialFacturasDevoluciones() {
+  const notify = useToast();
+  const hoy = diaColombia(new Date());
+  const anioActual = hoy.slice(0, 4);
+  const [periodo, setPeriodo] = useState('hoy');
+  const [filtro, setFiltro] = useState({ desde: hoy, hasta: hoy });
+  const [facturas, setFacturas] = useState([]);
+  const [ventas, setVentas] = useState([]);
+  const [devoluciones, setDevoluciones] = useState([]);
+  const [pendientes, setPendientes] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [enviando, setEnviando] = useState(null);
+
+  const cargarPendientes = () => api.get('/facturas/pendientes-dian').then(setPendientes).catch(() => setPendientes([]));
+  const cargar = async () => {
+    setCargando(true);
+    try {
+      const [fe, fv, dv] = await Promise.all([
+        api.get('/facturas').catch(() => []),
+        api.get('/facturas?electronica=false').catch(() => []),
+        api.get(`/devoluciones${filtro.desde ? `?desde=${filtro.desde}&hasta=${filtro.hasta || filtro.desde}` : ''}`).catch(() => []),
+      ]);
+      setFacturas(fe);
+      setVentas(fv);
+      setDevoluciones(dv);
+    } finally {
+      setCargando(false);
+    }
+    cargarPendientes();
+  };
+  useEffect(() => { cargar(); }, [filtro.desde, filtro.hasta]);
+
+  const aplicarPeriodo = (valor) => {
+    setPeriodo(valor);
+    if (valor === 'personalizado') return;
+    if (valor === 'hoy') return setFiltro({ desde: hoy, hasta: hoy });
+    if (valor === 'todas') return setFiltro({ desde: '', hasta: '' });
+    const [anio, mes] = valor.split('-').map(Number);
+    setFiltro({
+      desde: `${anio}-${String(mes).padStart(2, '0')}-01`,
+      hasta: `${anio}-${String(mes).padStart(2, '0')}-${new Date(anio, mes, 0).getDate()}`,
+    });
+  };
+
+  const documentos = useMemo(() => {
+    const enRango = (fecha) => {
+      const dia = diaColombia(fecha);
+      return (!filtro.desde || dia >= filtro.desde) && (!filtro.hasta || dia <= filtro.hasta);
+    };
+    const filas = [
+      ...facturas.map((f) => ({ ...f, tipo: 'FACTURA', etiqueta: 'Factura electrónica' })),
+      ...ventas.map((f) => ({ ...f, tipo: 'FACTURA', etiqueta: 'Factura de venta' })),
+    ].map((f) => ({
+      id: f.id, tipo: f.tipo, etiqueta: f.etiqueta, numero: numero(f.prefijo, f.numeroFactura), createdAt: f.createdAt,
+      mesa: f.pedido?.mesa?.numero ?? null, persona: f.pedido?.mesera?.nombre || f.cliente?.nombre || f.nombreCliente || 'CONSUMIDOR FINAL',
+      total: (Number(f.total) || 0) + (Number(f.propina) || 0), estadoDIAN: f.estadoDIAN, numeroFactus: f.numeroFactus, pdfPath: f.pdfPath,
+    }));
+    const devs = devoluciones.map((d) => ({
+      id: d.id, tipo: 'DEVOLUCION', etiqueta: `Devolución de ${numero(d.facturaPrefijo, d.facturaNumero)}`, numero: numero(d.prefijo, d.numero),
+      createdAt: d.createdAt, mesa: null, persona: d.nombreCliente || 'CONSUMIDOR FINAL', total: -(Number(d.total) || 0), motivo: d.motivo,
+    }));
+    return [...filas, ...devs].filter((d) => enRango(d.createdAt)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [facturas, ventas, devoluciones, filtro]);
+
+  const totales = documentos.reduce((acc, d) => {
+    if (d.tipo === 'DEVOLUCION') { acc.devoluciones += -d.total; acc.nDev += 1; } else { acc.facturas += d.total; acc.nFac += 1; }
+    return acc;
+  }, { facturas: 0, devoluciones: 0, nFac: 0, nDev: 0 });
+
+  const enviar = async (pendiente) => {
+    setEnviando(pendiente.id);
+    try {
+      const r = await api.post(`/facturas/${pendiente.id}/reenviar-dian`, {});
+      if (r.estadoDIAN === 'ACEPTADA') notify(`${numero(pendiente.prefijo, pendiente.numeroFactura)} aceptada por la DIAN`);
+      else if (r.estadoDIAN === 'PRUEBA') notify('El tipo de documento está en modo prueba: no se envía a la DIAN', 'err');
+      else notify(`La DIAN/Factus rechazó ${numero(pendiente.prefijo, pendiente.numeroFactura)}: ${r.motivoDian || 'revisa los datos'}`, 'err');
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setEnviando(null);
+      cargar();
+    }
+  };
+
+  return (
+    <div className="grid grid-2">
+      <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>Historial de facturas y devoluciones</h3>
+          <button className="btn btn-sm" type="button" onClick={cargar} disabled={cargando}>{cargando ? 'Cargando…' : 'Actualizar'}</button>
+        </div>
+        <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="hfd-periodo">Periodo</label>
+            <select id="hfd-periodo" value={periodo} onChange={(e) => aplicarPeriodo(e.target.value)}>
+              <option value="hoy">Hoy</option>
+              {NOMBRES_MES.map((nombre, i) => <option key={nombre} value={`${anioActual}-${i + 1}`}>{nombre}</option>)}
+              <option value="todas">Todas</option>
+              <option value="personalizado">Personalizado</option>
+            </select>
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="hfd-desde">Fecha inicial</label>
+            <input id="hfd-desde" type="date" value={filtro.desde} onChange={(e) => { setPeriodo('personalizado'); setFiltro((f) => ({ ...f, desde: e.target.value })); }} />
+          </div>
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="hfd-hasta">Fecha final</label>
+            <input id="hfd-hasta" type="date" value={filtro.hasta} onChange={(e) => { setPeriodo('personalizado'); setFiltro((f) => ({ ...f, hasta: e.target.value })); }} />
+          </div>
+        </div>
+        <div className="mini" style={{ marginBottom: 8 }}>
+          {totales.nFac} factura(s) · {money(totales.facturas)} &nbsp;|&nbsp; {totales.nDev} devolución(es) · −{money(totales.devoluciones)} &nbsp;|&nbsp; Neto {money(totales.facturas - totales.devoluciones)}
+        </div>
+        <div className="facturas-historial-scroll">
+          <table>
+            <thead>
+              <tr><th>N°</th><th>Tipo</th><th>Mesa</th><th>Mesera / cliente</th><th>Total</th><th>DIAN</th><th>Fecha</th></tr>
+            </thead>
+            <tbody>
+              {documentos.map((d) => (
+                <tr key={`${d.tipo}-${d.id}`}>
+                  <td>{d.numero}</td>
+                  <td className="mini">{d.tipo === 'DEVOLUCION' ? <span className="badge orange" title={d.motivo || ''}>{d.etiqueta}</span> : d.etiqueta}</td>
+                  <td>{d.mesa ?? (d.tipo === 'FACTURA' ? <span className="badge orange">Directa</span> : '—')}</td>
+                  <td>{String(d.persona).toUpperCase()}</td>
+                  <td style={{ fontWeight: 700, color: d.total < 0 ? 'var(--red)' : undefined }}>{d.total < 0 ? `−${money(-d.total)}` : money(d.total)}</td>
+                  <td><EstadoDian documento={d} /></td>
+                  <td className="mini">{fechaHora(d.createdAt)}</td>
+                </tr>
+              ))}
+              {!cargando && documentos.length === 0 && <tr><td colSpan={7} className="empty">No hay facturas ni devoluciones en el periodo.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>Facturas sin enviar a la DIAN</h3>
+          <span className={`badge ${pendientes.length ? '' : 'green'}`} style={pendientes.length ? { background: 'var(--red-soft)', color: 'var(--red)' } : undefined}>
+            {pendientes.length}
+          </span>
+        </div>
+        {pendientes.length === 0 ? (
+          <p className="empty">Todas las facturas electrónicas están enviadas a la DIAN.</p>
+        ) : (
+          <div className="facturas-historial-scroll">
+            <table>
+              <thead><tr><th>N°</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Fecha</th><th></th></tr></thead>
+              <tbody>
+                {pendientes.map((p) => (
+                  <tr key={p.id}>
+                    <td>{numero(p.prefijo, p.numeroFactura)}</td>
+                    <td className="mini">{String(p.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()}</td>
+                    <td style={{ fontWeight: 700 }}>{money(p.total)}</td>
+                    <td><EstadoDian documento={{ ...p, tipo: 'FACTURA' }} /></td>
+                    <td className="mini">{p.createdAt ? fechaHora(p.createdAt) : ''}</td>
+                    <td>
+                      <button type="button" className="btn btn-sm btn-red" disabled={Boolean(enviando)} onClick={() => enviar(p)}>
+                        {enviando === p.id ? 'Enviando…' : 'Enviar a DIAN'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

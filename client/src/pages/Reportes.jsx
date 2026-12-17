@@ -9,6 +9,7 @@ import { LoadingState } from '../components/ui/index.jsx';
 import { fechaHoraColombia, notaMovimientos, columnasMovimientos, filaMovimiento } from '../reporteMovimientosCaja.js';
 import { notaRecogidas, columnasRecogidas, filaRecogida, totalesRecogidas } from '../reporteRecogidasCaja.js';
 import DocumentosCaja, { columnasDocumentosCaja, filaDocumentoCaja } from '../components/DocumentosCaja.jsx';
+import HistorialFacturasDevoluciones from '../components/HistorialFacturasDevoluciones.jsx';
 import { MARCA } from '../marca.js';
 
 const ACCIONES_HISTORIAL = {
@@ -66,6 +67,7 @@ const REPORTES = [
   { id: 'mesa', nombre: 'Ventas por mesa' },
   { id: 'formapago', nombre: 'Ventas por forma de pago' },
   { id: 'facturas', nombre: 'Detalle de facturas' },
+  { id: 'historial-facturas', nombre: 'Historial de facturas y devoluciones' },
   { id: 'resumen-facturas-notas', nombre: 'Resumen de facturas y notas' },
   { id: 'revision-diaria-pdv', nombre: 'Revisión diaria PDV' },
   { id: 'movimientos-caja', nombre: 'Movimientos de caja' },
@@ -392,6 +394,15 @@ export default function Reportes() {
   const maxSemana = useMemo(() => Math.max(1, ...(rep?.ventasPorSemana || []).map((v) => v.total)), [rep]);
   const maxMes = useMemo(() => Math.max(1, ...(rep?.ventasPorMes || []).map((v) => v.total)), [rep]);
 
+  if (sel === 'historial-facturas') {
+    return (
+      <div>
+        <h1>Historial de facturas y devoluciones</h1>
+        <p className="subtitle">Facturas y devoluciones del periodo, y las facturas electrónicas que aún no se han enviado a la DIAN.</p>
+        <HistorialFacturasDevoluciones />
+      </div>
+    );
+  }
   if (!rep && !REPORTES_PROPIOS.includes(sel)) return <LoadingState label="Cargando reportes…" />;
   const t = rep?.totales;
   const actual = REPORTES.find((r) => r.id === sel);
