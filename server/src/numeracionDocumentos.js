@@ -5,9 +5,11 @@ export async function reservarNumeroDocumento(tx, clase, { companiaCodigo, centr
     throw Object.assign(new Error('Selecciona compañía y centro de operaciones antes de facturar.'), { status: 400 });
   }
   const esElectronico = clase === 'FACTURA ELECTRONICA DE VENTA';
+  // La devolucion se reporta como nota credito electronica: su tipo puede estar marcado o no como electronico.
+  const filtroElectronico = clase === 'DEVOLUCION' ? {} : { esElectronico };
   for (let intento = 0; intento < 3; intento++) {
     const tipo = await tx.tipoDocumento.findFirst({
-      where: { clase, esElectronico, activo: true, companiaCodigo, centroOperacionCodigo },
+      where: { clase, ...filtroElectronico, activo: true, companiaCodigo, centroOperacionCodigo },
       orderBy: { createdAt: 'asc' },
     });
     if (!tipo || !tipo.codigo || !tipo.prefijo || tipo.consInicial == null || tipo.consFinal == null) {
