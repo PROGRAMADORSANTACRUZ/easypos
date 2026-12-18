@@ -8,6 +8,7 @@ import { Icon } from '../icons.jsx';
 import { Modal, Button } from './ui/index.jsx';
 import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
 import { htmlNotaCreditoDevolucion, htmlReciboVistaPrevia } from '../pages/Facturas.jsx';
+import { numeroOficialFactura } from '../numeroOficial.js';
 
 const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const numero = (prefijo, consecutivo) => `${prefijo || ''}${prefijo ? '-' : ''}${consecutivo ?? ''}`;
@@ -105,7 +106,8 @@ export default function HistorialFacturasDevoluciones() {
       ...facturas.map((f) => ({ ...f, tipo: 'FACTURA', etiqueta: 'Factura electrónica' })),
       ...ventas.map((f) => ({ ...f, tipo: 'FACTURA', etiqueta: 'Factura de venta' })),
     ].map((f) => ({
-      id: f.id, tipo: f.tipo, etiqueta: f.etiqueta, numero: numero(f.prefijo, f.numeroFactura), createdAt: f.createdAt,
+      id: f.id, tipo: f.tipo, etiqueta: f.etiqueta, numero: numeroOficialFactura(f) || numero(f.prefijo, f.numeroFactura),
+      numeroInterno: numero(f.prefijo, f.numeroFactura), createdAt: f.createdAt,
       mesa: f.pedido?.mesa?.numero ?? null, persona: f.pedido?.mesera?.nombre || f.cliente?.nombre || f.nombreCliente || 'CONSUMIDOR FINAL',
       total: (Number(f.total) || 0) + (Number(f.propina) || 0), estadoDIAN: f.estadoDIAN, numeroFactus: f.numeroFactus, pdfPath: f.pdfPath,
       nit: f.numeroDocumentoCliente || f.cliente?.numeroDocumento || f.cliente?.documento || '',
@@ -119,6 +121,7 @@ export default function HistorialFacturasDevoluciones() {
     const q = busqueda.trim().toUpperCase().replace(/[\s-]/g, '');
     const digitos = q.replace(/\D/g, '');
     const coincide = (d) => !q || d.numero.toUpperCase().replace(/-/g, '').includes(q)
+      || String(d.numeroInterno || '').toUpperCase().replace(/-/g, '').includes(q)
       || (digitos && String(d.nit).replace(/\D/g, '').includes(digitos));
     return [...filas, ...devs].filter((d) => enRango(d.createdAt) && coincide(d)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [facturas, ventas, devoluciones, filtro, busqueda]);
@@ -276,7 +279,7 @@ export default function HistorialFacturasDevoluciones() {
                     <td className="mini">{fechaFactura.get(e.numeroPos) ? fechaHora(fechaFactura.get(e.numeroPos)) : '—'}</td>
                     <td>
                       {e.numeroDian || '—'}
-                      {e.coincide === false && <span className="badge" style={{ marginLeft: 6, background: 'var(--red-soft)', color: 'var(--red)' }} title="El número DIAN no coincide con el del POS">No coincide</span>}
+                      {e.coincide === false && <span className="badge orange" style={{ marginLeft: 6 }} title="Factus asignó un consecutivo distinto al interno del POS; el oficial es el de la DIAN">Interno distinto</span>}
                     </td>
                     <td className="mini">{fechaHora(e.fecha)}</td>
                   </tr>

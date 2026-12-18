@@ -21,6 +21,8 @@ const fallo = (mensaje, status = 400) => Object.assign(new Error(mensaje), { sta
 
 const filtroCentros = (usuario) => filtroParesCentros(usuario?.centrosOperacion);
 const documento = (d) => `${d.prefijo || d.tipoDocumentoCodigo || ''}${d.numeroFactura ?? d.numero}`;
+// Numero oficial de la factura: el que asigno Factus/DIAN si la acepto (manda sobre el interno del POS).
+const documentoOficial = (f) => (f.estadoDIAN === 'ACEPTADA' && f.numeroFactus && !/^SETP/i.test(f.numeroFactus) ? f.numeroFactus : documento(f));
 
 async function buscarFactura(origen, id, usuario) {
   if (!ORIGENES.includes(origen)) return null;
@@ -47,24 +49,33 @@ async function aperturaActiva(usuarioId) {
 }
 
 const resumenFactura = (origen, f) => ({
-  origen, id: f.id, documento: documento(f), prefijo: f.prefijo, numeroFactura: f.numeroFactura,
+  origen, id: f.id, documento: documentoOficial(f), prefijo: f.prefijo, numeroFactura: f.numeroFactura,
   tipoDocumentoCodigo: f.tipoDocumentoCodigo, companiaCodigo: f.companiaCodigo, centroOperacionCodigo: f.centroOperacionCodigo,
   fecha: f.createdAt, nombreCliente: f.nombreCliente, numeroDocumentoCliente: f.numeroDocumentoCliente,
   total: f.total, credito: Boolean(f.credito), estado: f.estado || null,
 });
 
-// Busca facturas por numero (con o sin prefijo) en los centros del usuario.
+// Busca facturas por numero (con o sin prefijo) en los centros del usuario: el interno del POS o el oficial de la DIAN.
 router.get('/facturas', wrap(async (req, res) => {
-  const numero = Number(String(req.query.numero || '').replace(/\D/g, ''));
+  const texto = String(req.query.numero || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  // Los digitos finales ("RM1C452" -> 452): el prefijo puede tener numeros.
+  const sufijo = texto.match(/(\d+)$/)?.[1] || '';
+  const numero = Number(sufijo);
   if (!Number.isSafeInteger(numero) || numero <= 0) return res.status(400).json({ error: 'Escribe el número de la factura' });
   const resultados = [];
   for (const origen of ORIGENES) {
-    const facturas = await prisma[origen].findMany({
-      where: { numeroFactura: numero, AND: [filtroCentros(req.usuario)] },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
-    resultados.push(...facturas.map((f) => resumenFactura(origen, f)));
+    const [porInterno, porDian] = await Promise.all([
+      prisma[origen].findMany({ where: { numeroFactura: numero, AND: [filtroCentros(req.usuario)] }, orderBy: { createdAt: 'desc' }, take: 20 }),
+      origen === 'factura'
+        ? prisma.factura.findMany({ where: { numeroFactus: { endsWith: sufijo }, AND: [filtroCentros(req.usuario)] }, orderBy: { createdAt: 'desc' }, take: 20 })
+        : [],
+    ]);
+    const vistos = new Set();
+    for (const f of [...porInterno, ...porDian.filter((f) => String(f.numeroFactus).match(/(\d+)$/)?.[1] === sufijo)]) {
+      if (vistos.has(f.id)) continue;
+      vistos.add(f.id);
+      resultados.push(resumenFactura(origen, f));
+    }
   }
   res.json(resultados);
 }));

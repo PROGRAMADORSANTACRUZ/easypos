@@ -27,6 +27,7 @@ import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, nitConDv } from '../ma
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
 import { codigoDianImpuesto, discriminarImpuestos } from '../impuestosFactura.js';
+import { numeroInternoDistinto, numeroOficialFactura } from '../numeroOficial.js';
 
 
 // Número de la factura: prefijo + consecutivo DIAN, o el ID corto si aún no tiene numeración (sin guion: Excel/Siesa).
@@ -34,8 +35,9 @@ function numeroDian(f) {
   if (f?.numeroFactura) return `${f.prefijo || ''}${f.numeroFactura}`;
   return `#${String(f?.id || '').slice(0, 8)}`;
 }
-// Como se muestra en pantalla y en la tirilla: RM1C-145.
+// Como se muestra en pantalla y en la tirilla: RM1C-145. Si la DIAN la acepto con otro consecutivo, manda el de Factus.
 function numeroVisible(f) {
+  if (f?.numeroFactura && !f.notaCredito) return numeroOficialFactura(f);
   if (f?.numeroFactura) return f.prefijo ? `${f.prefijo}-${f.numeroFactura}` : String(f.numeroFactura);
   return numeroDian(f);
 }
@@ -132,7 +134,7 @@ export async function htmlNotaCreditoDevolucion(rec) {
     subtotal: Number(rec.total) - impuesto,
     total: Number(rec.total),
     notaCredito: {
-      factura: factura ? `${factura.prefijo ? `${factura.prefijo}-` : ''}${factura.numeroFactura}` : `${rec.facturaPrefijo ? `${rec.facturaPrefijo}-` : ''}${rec.facturaNumero}`,
+      factura: factura ? numeroOficialFactura(factura) : `${rec.facturaPrefijo ? `${rec.facturaPrefijo}-` : ''}${rec.facturaNumero}`,
       fechaFactura: factura?.createdAt || null,
       cufeFactura: factura?.cufe || '',
       concepto: factura && Math.abs(Number(rec.total) - Number(factura.total) - (Number(factura.propina) || 0)) < 1
@@ -365,6 +367,7 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
     <div class="doc">${nc
       ? `${esElectronica ? 'NOTA CRÉDITO ELECTRÓNICA' : 'NOTA CRÉDITO'} ${esc(numeroVisible(f))}`
       : `${esElectronica ? 'FACTURA ELECTRÓNICA DE VENTA' : 'FACTURA DE VENTA'} ${esc(numeroVisible(f))}`}</div>
+    ${!nc && numeroInternoDistinto(f) ? `<div class="info"><div>Consecutivo interno POS: ${esc(numeroInternoDistinto(f))}</div></div>` : ''}
     ${f.estadoDIAN === 'PRUEBA' ? '<div class="doc">*** FACTURA DE PRUEBA · SIN VALIDEZ · NO ENVIADA A LA DIAN ***</div>' : ''}
     ${nc && esElectronica && f.estadoDIAN !== 'ACEPTADA' ? '<div class="doc">*** PENDIENTE DE VALIDACIÓN DIAN ***</div>' : ''}
     ${nc ? `<div class="info">
@@ -983,7 +986,7 @@ export default function Facturas({ electronica = true }) {
     if (!pendientes.length) return notify('No hay facturas pendientes por enviar a la DIAN');
     const primera = pendientes[0];
     const ultima = pendientes[pendientes.length - 1];
-    if (!window.confirm(`Se enviarán a la DIAN ${pendientes.length} facturas, desde ${primera.prefijo}-${primera.numeroFactura} hasta ${ultima.prefijo}-${ultima.numeroFactura}, cada una con su mismo número. ¿Continuar?`)) return;
+    if (!window.confirm(`Se enviarán a la DIAN ${pendientes.length} facturas, desde ${primera.prefijo}-${primera.numeroFactura} hasta ${ultima.prefijo}-${ultima.numeroFactura}, en ese orden. Factus les asigna el consecutivo oficial. ¿Continuar?`)) return;
     const estado = { hechas: 0, total: pendientes.length, aceptadas: 0, errores: [] };
     setEnvioMasivo({ ...estado });
     for (const pendiente of pendientes) {
@@ -2115,6 +2118,7 @@ export default function Facturas({ electronica = true }) {
                   <tr key={f.id} style={{ cursor: 'pointer' }} onClick={() => setSel(f)}>
                     <td>
                       {numeroVisible(f)}
+                      {numeroInternoDistinto(f) && <div className="mini" title="Consecutivo interno del POS">POS: {numeroInternoDistinto(f)}</div>}
                       {f.notasCredito?.length > 0 && <span className="badge orange" style={{ marginLeft: 6 }} title="Con nota crédito">NC</span>}
                       {f.notasDebito?.length > 0 && <span className="badge" style={{ marginLeft: 6 }} title="Con nota débito">ND</span>}
                       {f.retenciones?.length > 0 && <span className="badge gray" style={{ marginLeft: 6 }} title="Con retención">RET</span>}

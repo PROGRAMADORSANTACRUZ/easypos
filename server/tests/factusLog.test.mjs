@@ -3,14 +3,14 @@ import test from 'node:test';
 import { tenantStorage } from '../src/prisma.js';
 import { crearFacturaFactus, enviarCorreoFacturaFactus, obtenerFirmaFactus } from '../src/factus.js';
 
-test('antes de enviar fija el consecutivo del rango en Factus con el numero de la factura del POS', async () => {
+test('el consecutivo lo asigna Factus: no se fuerza el numero del POS y se envia con el rango configurado', async () => {
   const llamadas = [];
   const base = {
     formaPago: { findMany: async () => [{ id: 'EFE', formaPagoDian: '10-Efectivo' }] },
     logIntegracion: { create: async ({ data }) => data },
   };
   const factura = {
-    id: 'b1b2c3d4-0000-4000-8000-000000000002', prefijo: 'RM1C', numeroFactura: '150', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
+    id: 'b1b2c3d4-0000-4000-8000-000000000002', prefijo: 'RM1C', numeroFactura: '449', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
     pagos: [{ formaPago: 'EFE', monto: 10000 }], cliente: null,
     detalle: [{ productoCodigo: '1', productoNombre: 'Arepa', cantidad: 1, total: 10000, iva: 0, precioUnitario: 10000, producto: null }],
   };
@@ -20,52 +20,22 @@ test('antes de enviar fija el consecutivo del rango en Factus con el numero de l
   globalThis.fetch = async (url, opciones = {}) => {
     const esToken = String(url).includes('/oauth/token');
     llamadas.push([opciones.method || 'GET', String(url).replace(/^https?:\/\/[^/]+/, ''), !esToken && opciones.body ? JSON.parse(opciones.body) : null]);
-    const cuerpo = esToken ? { access_token: 't', expires_in: 3600 }
-      : String(url).includes('filter[id]') ? { data: [{ id: 4060, current: 150 }] }
-        : { data: { number: 'RM1C150' } };
+    const cuerpo = esToken ? { access_token: 't', expires_in: 3600 } : { data: { bill: { number: 'RM1C452' } } };
     return new Response(JSON.stringify(cuerpo), { status: 200 });
   };
+  let respuesta;
   try {
-    await tenantStorage.run(base, () => crearFacturaFactus(factura));
+    respuesta = await tenantStorage.run(base, () => crearFacturaFactus(factura));
   } finally {
     globalThis.fetch = original;
     if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
     else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
   }
   const sinToken = llamadas.filter(([, ruta]) => !ruta.includes('/oauth/token'));
-  assert.deepEqual(sinToken[0], ['PATCH', '/v2/numbering-ranges/4060/current', { current: 150 }]);
-  assert.equal(sinToken[1][1], '/v2/numbering-ranges?filter[id]=4060');
-  assert.equal(sinToken[2][1], '/v2/bills/validate');
-  assert.equal(sinToken[2][2].numbering_range_id, 4060);
-});
-
-test('si Factus no queda en el consecutivo del POS no envia la factura (no salta la numeracion)', async () => {
-  const rutas = [];
-  const factura = {
-    id: 'b1b2c3d4-0000-4000-8000-000000000003', prefijo: 'RM1C', numeroFactura: '449', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
-    pagos: [{ formaPago: 'EFE', monto: 10000 }], cliente: null,
-    detalle: [{ productoCodigo: '1', productoNombre: 'Arepa', cantidad: 1, total: 10000, iva: 0, precioUnitario: 10000, producto: null }],
-  };
-  const base = {
-    formaPago: { findMany: async () => [{ id: 'EFE', formaPagoDian: '10-Efectivo' }] },
-    logIntegracion: { create: async ({ data }) => data },
-  };
-  const original = globalThis.fetch;
-  const rangoAnterior = process.env.FACTUS_NUMBERING_RANGE_FACTURA;
-  process.env.FACTUS_NUMBERING_RANGE_FACTURA = '4060';
-  globalThis.fetch = async (url) => {
-    rutas.push(String(url).replace(/^https?:\/\/[^/]+/, ''));
-    const cuerpo = String(url).includes('/oauth/token') ? { access_token: 't', expires_in: 3600 } : { data: [{ id: 4060, current: 452 }] };
-    return new Response(JSON.stringify(cuerpo), { status: 200 });
-  };
-  try {
-    await assert.rejects(tenantStorage.run(base, () => crearFacturaFactus(factura)), /no quedó en el consecutivo RM1C449 \(está en 452\)/);
-  } finally {
-    globalThis.fetch = original;
-    if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
-    else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
-  }
-  assert.ok(!rutas.some((ruta) => ruta.includes('/v2/bills/validate')));
+  assert.equal(sinToken.length, 1);
+  assert.equal(sinToken[0][1], '/v2/bills/validate');
+  assert.equal(sinToken[0][2].numbering_range_id, 4060);
+  assert.equal(respuesta.data.bill.number, 'RM1C452');
 });
 
 test('envia al cliente el PDF de nuestra tirilla por el endpoint send-email de Factus', async () => {

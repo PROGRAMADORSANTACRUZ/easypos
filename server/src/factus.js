@@ -307,53 +307,21 @@ export async function crearFacturaFactus(factura) {
     customer: mapearClienteFactus(factura.cliente),
     items,
   };
-  // Un envio a la vez: antes de cada factura se fija el consecutivo del rango en Factus con el numero del POS,
-  // para que el numero DIAN sea el mismo (RM1C-150 -> RM1C150) aunque se envien en desorden o haya saltos.
+  // Un envio a la vez. El consecutivo lo asigna Factus (lo controla su API): el numero oficial es el que devuelve
+  // (numeroFactus) y es el que se muestra e imprime; el numero interno del POS se conserva para Siesa.
   return enCola(async () => {
-    const consecutivo = Number(factura.numeroFactura);
     if (!rangoId && !/sandbox/i.test(BASE_URL)) {
-      throw new Error('Falta FACTUS_NUMBERING_RANGE_FACTURA en el servidor: sin el rango, Factus pondría su propio consecutivo y no el del POS.');
+      throw new Error('Falta FACTUS_NUMBERING_RANGE_FACTURA en el servidor (id del rango de numeración de facturas en Factus).');
     }
-    if (rangoId && Number.isInteger(consecutivo) && consecutivo > 0) {
-      await factusFetch(`/v2/numbering-ranges/${rangoId}/current`, { method: 'PATCH', body: { current: consecutivo } });
-      // Se confirma que Factus quedo en el numero del POS; si no (otro equipo envio al tiempo o Factus no lo acepto),
-      // no se envia: la factura queda pendiente en vez de salir con otro numero DIAN.
-      const actual = await consecutivoRangoFactus(rangoId);
-      if (actual !== consecutivo) {
-        throw new Error(`Factus no quedó en el consecutivo ${factura.prefijo || ''}${consecutivo} (está en ${actual ?? 'desconocido'}). No se envió para no saltar la numeración; reintente el envío.`);
-      }
-    }
-    let respuesta;
     try {
-      respuesta = await enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
+      return await enviarYRegistrar('/v2/bills/validate', payload, `FACTURA:${referenceCode}`);
     } catch (error) {
       // Si la DIAN la rechazo, Factus la deja creada "sin validar" y bloquea los siguientes envios
       // ("Se encontró una factura pendiente por enviar a la DIAN"): se borra para poder corregir y reintentar.
       await factusFetch(`/v2/bills/destroy/reference/${encodeURIComponent(referenceCode)}`, { method: 'DELETE' }).catch(() => {});
       throw error;
     }
-    const numeroDian = numeroConsecutivoDian(respuesta?.data?.bill?.number ?? respuesta?.data?.number);
-    if (rangoId && numeroDian != null && numeroDian !== consecutivo) {
-      await registrarLogFactus(`NUMERO_DIFERENTE:${referenceCode}`, 'ERROR', { esperado: consecutivo }, { numeroDian },
-        `La DIAN numeró ${factura.prefijo || ''}${consecutivo} del POS como ${respuesta?.data?.bill?.number ?? respuesta?.data?.number}`);
-    }
-    return respuesta;
   });
-}
-
-// Consecutivo (current) del rango de numeracion en Factus.
-async function consecutivoRangoFactus(rangoId) {
-  const respuesta = await factusFetch(`/v2/numbering-ranges?filter[id]=${encodeURIComponent(rangoId)}`);
-  const lista = Array.isArray(respuesta?.data) ? respuesta.data : (respuesta?.data?.data || []);
-  const rango = lista.find((r) => Number(r.id) === Number(rangoId)) || null;
-  const actual = Number(rango?.current);
-  return Number.isInteger(actual) ? actual : null;
-}
-
-// "RM1C452" -> 452 (los digitos finales; el prefijo puede tener numeros).
-export function numeroConsecutivoDian(numero) {
-  const coincidencia = String(numero ?? '').match(/(\d+)$/);
-  return coincidencia ? Number(coincidencia[1]) : null;
 }
 
 let colaEnvios = Promise.resolve();

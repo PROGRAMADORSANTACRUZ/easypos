@@ -535,7 +535,11 @@ router.get('/', wrap(async (req, res) => {
       const notasDebito = (f.notasDebito || []).reduce((s, n) => s + (n.total || 0), 0);
       const retenciones = (f.retenciones || []).reduce((s, r) => s + (r.valor || 0), 0);
       return {
-        numero: f.numeroFactura ? `${f.prefijo || ''}${f.numeroFactura}` : f.id,
+        // Numero oficial: el que asigno Factus/DIAN si la acepto; si no, el interno del POS.
+        numero: f.estadoDIAN === 'ACEPTADA' && f.numeroFactus && !/^SETP/i.test(f.numeroFactus)
+          ? f.numeroFactus
+          : f.numeroFactura ? `${f.prefijo || ''}${f.numeroFactura}` : f.id,
+        numeroInterno: f.numeroFactura ? `${f.prefijo || ''}${f.numeroFactura}` : null,
         fecha: f.createdAt,
         ubicacion: f.pedido?.mesa ? `Mesa ${f.pedido.mesa.numero}` : 'Directa',
         cliente: f.pedido?.cliente || 'Consumidor Final',
