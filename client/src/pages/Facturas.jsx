@@ -986,7 +986,7 @@ export default function Facturas({ electronica = true }) {
     if (!pendientes.length) return notify('No hay facturas pendientes por enviar a la DIAN');
     const primera = pendientes[0];
     const ultima = pendientes[pendientes.length - 1];
-    if (!window.confirm(`Se enviarán a la DIAN ${pendientes.length} facturas, desde ${primera.prefijo}-${primera.numeroFactura} hasta ${ultima.prefijo}-${ultima.numeroFactura}, en ese orden. Factus les asigna el consecutivo oficial. ¿Continuar?`)) return;
+    if (!window.confirm(`Se enviarán a la DIAN ${pendientes.length} facturas, desde ${primera.prefijo}-${primera.numeroFactura} hasta ${ultima.prefijo}-${ultima.numeroFactura}, en ese orden, cada una con su mismo número en la DIAN. ¿Continuar?`)) return;
     const estado = { hechas: 0, total: pendientes.length, aceptadas: 0, errores: [] };
     setEnvioMasivo({ ...estado });
     for (const pendiente of pendientes) {
