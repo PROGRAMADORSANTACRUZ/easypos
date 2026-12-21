@@ -52,7 +52,7 @@ export default function Caja() {
     try {
       setCargando(true);
       // Las cuentas contables solo se usan para ingresos/egresos: sin ese permiso la caja igual debe cargar.
-      const [cs, aps, ctas] = await Promise.all([api.get('/cajas'), api.get('/aperturas'), api.get('/cuentas-contables').catch(() => [])]);
+      const [cs, aps, ctas] = await Promise.all([api.get('/cajas'), api.get('/aperturas'), api.get('/aperturas/cuentas-egreso').catch(() => [])]);
       setCajas(cs);
       setAperturas(aps);
       setCuentasContables(Array.isArray(ctas) ? ctas : []);

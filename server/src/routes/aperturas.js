@@ -340,6 +340,15 @@ router.get('/activa', wrap(async (req, res) => {
   res.json(ap);
 }));
 
+// Cuentas contables que se pueden usar en un egreso de caja (activas de gasto o costo). Solo lectura: el cajero
+// las necesita para registrar egresos sin tener acceso al modulo de Cuentas contables.
+router.get('/cuentas-egreso', wrap(async (req, res) => {
+  const cuentas = await prisma.cuentaContable.findMany({ where: { activo: true }, orderBy: { codigo: 'asc' } });
+  res.json(cuentas
+    .filter((cuenta) => ['GASTO', 'COSTO'].includes(String(cuenta.tipo || '').toUpperCase()))
+    .map(({ id, codigo, nombre, tipo, activo }) => ({ id, codigo, nombre, tipo, activo })));
+}));
+
 router.get('/:id', wrap(async (req, res) => {
   const ap = await prisma.aperturaCaja.findUnique({ where: { id: String(req.params.id) }, include: conRelaciones });
   if (!ap) return res.status(404).json({ error: 'Apertura no encontrada' });
