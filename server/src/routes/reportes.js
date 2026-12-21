@@ -32,6 +32,17 @@ const semanaKey = (d) => {
 };
 
 // Acumula total y facturas por clave de periodo
+// Discriminacion de la factura: base, impuesto, venta (consumo), propina y total facturado (lo que reporta la DIAN).
+export function sumarDiscriminado(acc, f) {
+  const total = Number(f.total) || 0;
+  const propina = Number(f.propina) || 0;
+  acc.subtotal = (acc.subtotal || 0) + (Number(f.subtotal) || 0);
+  acc.impuesto = (acc.impuesto || 0) + (Number(f.impuesto) || 0);
+  acc.propina = (acc.propina || 0) + propina;
+  acc.totalFactura = (acc.totalFactura || 0) + total + propina;
+  return acc;
+}
+
 function agruparPeriodo(facturas, claveFn) {
   const mapa = new Map();
   for (const f of facturas) {
@@ -39,6 +50,7 @@ function agruparPeriodo(facturas, claveFn) {
     const acc = mapa.get(clave) || { clave, total: 0, facturas: 0 };
     acc.total += f.total;
     acc.facturas += 1;
+    sumarDiscriminado(acc, f);
     mapa.set(clave, acc);
   }
   return [...mapa.values()].sort((a, b) => (a.clave < b.clave ? 1 : -1));
@@ -411,7 +423,7 @@ router.get('/', wrap(async (req, res) => {
   }
 
   // Totales globales
-  const totales = { total: 0, subtotal: 0, impuesto: 0, notasCredito: 0, notasDebito: 0, retenciones: 0, totalNeto: 0, facturas: facturas.length, unidades: 0 };
+  const totales = { total: 0, subtotal: 0, impuesto: 0, propina: 0, totalFactura: 0, notasCredito: 0, notasDebito: 0, retenciones: 0, totalNeto: 0, facturas: facturas.length, unidades: 0 };
   const porCategoria = new Map();
   const porMesera = new Map();
   const porMesa = new Map();
@@ -438,6 +450,8 @@ router.get('/', wrap(async (req, res) => {
     totales.total += f.total;
     totales.subtotal += f.subtotal;
     totales.impuesto += f.impuesto;
+    totales.propina += Number(f.propina) || 0;
+    totales.totalFactura += f.total + (Number(f.propina) || 0);
     totales.notasCredito += (f.notasCredito || []).reduce((s, n) => s + (n.total || 0), 0);
     totales.notasDebito += (f.notasDebito || []).reduce((s, n) => s + (n.total || 0), 0);
     totales.retenciones += (f.retenciones || []).reduce((s, r) => s + (r.valor || 0), 0);
@@ -459,18 +473,21 @@ router.get('/', wrap(async (req, res) => {
     const accM = porMesera.get(meseraNombre) || { nombre: meseraNombre, total: 0, facturas: 0 };
     accM.total += f.total;
     accM.facturas += 1;
+    sumarDiscriminado(accM, f);
     porMesera.set(meseraNombre, accM);
 
     const mesaNombre = f.pedido?.mesa ? `Mesa ${f.pedido.mesa.numero}` : 'Venta directa';
     const accMesa = porMesa.get(mesaNombre) || { nombre: mesaNombre, total: 0, facturas: 0, numero: f.pedido?.mesa?.numero ?? Infinity };
     accMesa.total += f.total;
     accMesa.facturas += 1;
+    sumarDiscriminado(accMesa, f);
     porMesa.set(mesaNombre, accMesa);
     const dia = diaKey(f.createdAt);
     const claveMesaDia = `${dia}|${mesaNombre}`;
     const accMesaDia = porMesaDia.get(claveMesaDia) || { dia, nombre: mesaNombre, numero: accMesa.numero, facturas: 0, total: 0 };
     accMesaDia.total += f.total;
     accMesaDia.facturas += 1;
+    sumarDiscriminado(accMesaDia, f);
     porMesaDia.set(claveMesaDia, accMesaDia);
 
     for (const it of f.pedido?.items || []) {
@@ -545,6 +562,11 @@ router.get('/', wrap(async (req, res) => {
         cliente: f.pedido?.cliente || 'Consumidor Final',
         formaPago: f.metodoPago || '',
         total: f.total,
+        subtotal: Number(f.subtotal) || 0,
+        impuesto: Number(f.impuesto) || 0,
+        propina: Number(f.propina) || 0,
+        totalFactura: f.total + (Number(f.propina) || 0),
+        estadoDIAN: f.estadoDIAN || null,
         notasCredito,
         notasDebito,
         retenciones,

@@ -86,12 +86,34 @@ const REPORTES = [
 const REPORTES_PROPIOS = ['historial-pedidos', 'resumen-facturas-notas', 'revision-diaria-pdv', 'movimientos-caja', 'recogidas-caja', 'documentos-caja'];
 const CAMPOS_RESUMEN = ['bruto', 'descuentos', 'impuestos', 'neto'];
 
+// Discriminacion de la factura en los reportes de ventas. "Total factura" = venta + propina = lo que reporta la DIAN.
+const COLS_DISCRIMINADAS = ['Subtotal', 'Impuesto', 'Total venta', 'Propina', 'Total factura (DIAN)'];
+const valoresDiscriminados = (v) => [v.subtotal || 0, v.impuesto || 0, v.total || 0, v.propina || 0, v.totalFactura ?? v.total ?? 0];
+const sumaDiscriminada = (filas) => filas.reduce((acc, v) => {
+  valoresDiscriminados(v).forEach((valor, i) => { acc[i] += valor; });
+  return acc;
+}, [0, 0, 0, 0, 0]);
+const ThDiscriminadas = () => COLS_DISCRIMINADAS.map((c, i) => <th key={c} style={{ textAlign: 'right', ...(i === 4 && { color: 'var(--green)' }) }}>{c}</th>);
+const TdDiscriminadas = ({ v, fuerte = false }) => valoresDiscriminados(v).map((valor, i) => (
+  <td key={i} style={{ textAlign: 'right', fontWeight: i >= 2 || fuerte ? 700 : 400, ...(i === 4 && { color: 'var(--green)' }) }}>{money(valor)}</td>
+));
+const FilaTotalDiscriminada = ({ filas, columnasAntes, etiqueta = 'Total' }) => {
+  const suma = sumaDiscriminada(filas);
+  return (
+    <tr style={{ background: 'var(--panel-2)' }}>
+      <td colSpan={columnasAntes - 1} style={{ fontWeight: 800 }}>{etiqueta}</td>
+      <td style={{ fontWeight: 700 }}>{filas.reduce((s, v) => s + (v.facturas || 0), 0)}</td>
+      {suma.map((valor, i) => <td key={i} style={{ textAlign: 'right', fontWeight: 800, ...(i === 4 && { color: 'var(--green)' }) }}>{money(valor)}</td>)}
+    </tr>
+  );
+};
+
 // Tabla simple de ventas por periodo
 function TablaPeriodo({ datos, maxTotal }) {
   if (!datos?.length) return <p className="empty">Aún no hay ventas.</p>;
   return (
     <table>
-      <thead><tr><th>Periodo</th><th>Facturas</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+      <thead><tr><th>Periodo</th><th>Facturas</th><ThDiscriminadas /></tr></thead>
       <tbody>
         {datos.map((v) => (
           <tr key={v.clave}>
@@ -100,9 +122,10 @@ function TablaPeriodo({ datos, maxTotal }) {
               <div className="barra"><span style={{ width: `${(v.total / maxTotal) * 100}%` }} /></div>
             </td>
             <td>{v.facturas}</td>
-            <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(v.total)}</td>
+            <TdDiscriminadas v={v} />
           </tr>
         ))}
+        {datos.length > 1 && <FilaTotalDiscriminada filas={datos} columnasAntes={2} />}
       </tbody>
     </table>
   );
@@ -439,6 +462,8 @@ export default function Reportes() {
             ['Unidades vendidas', String(t.unidades)],
             ['Subtotal (neto)', money(t.subtotal)],
             ['Impuesto', money(t.impuesto)],
+            ['Propinas', money(t.propina || 0)],
+            ['Total facturado (DIAN)', money(t.totalFactura ?? t.total)],
             ...(t.notasCredito > 0 ? [['Notas crédito', `-${money(t.notasCredito)}`]] : []),
             ...(t.notasDebito > 0 ? [['Notas débito', `+${money(t.notasDebito)}`]] : []),
             ...(t.retenciones > 0 ? [['Retenciones', `-${money(t.retenciones)}`]] : []),
@@ -450,8 +475,8 @@ export default function Reportes() {
       case 'mes': {
         const fuente = sel === 'dia' ? rep.ventasPorDia : sel === 'semana' ? rep.ventasPorSemana : rep.ventasPorMes;
         return {
-          columnas: ['Periodo', 'Facturas', 'Total'],
-          filas: (fuente || []).map((v) => [v.clave, String(v.facturas), money(v.total)]),
+          columnas: ['Periodo', 'Facturas', ...COLS_DISCRIMINADAS],
+          filas: (fuente || []).map((v) => [v.clave, String(v.facturas), ...valoresDiscriminados(v).map(money)]),
         };
       }
       case 'prod-dia':
@@ -471,18 +496,18 @@ export default function Reportes() {
         };
       case 'mesera':
         return {
-          columnas: ['Mesera', 'Facturas', 'Total'],
-          filas: (rep.porMesera || []).map((m) => [m.nombre, String(m.facturas), money(m.total)]),
+          columnas: ['Mesera', 'Facturas', ...COLS_DISCRIMINADAS],
+          filas: (rep.porMesera || []).map((m) => [m.nombre, String(m.facturas), ...valoresDiscriminados(m).map(money)]),
         };
       case 'mesa':
         return {
-          columnas: ['Mesa', 'Facturas', 'Total'],
-          filas: (rep.porMesa || []).map((m) => [m.nombre, String(m.facturas), money(m.total)]),
+          columnas: ['Mesa', 'Facturas', ...COLS_DISCRIMINADAS],
+          filas: (rep.porMesa || []).map((m) => [m.nombre, String(m.facturas), ...valoresDiscriminados(m).map(money)]),
         };
       case 'mesa-dia':
         return {
-          columnas: ['Día', 'Mesa', 'Facturas', 'Total'],
-          filas: (rep.porMesaDia || []).map((m) => [m.dia, m.nombre, String(m.facturas), money(m.total)]),
+          columnas: ['Día', 'Mesa', 'Facturas', ...COLS_DISCRIMINADAS],
+          filas: (rep.porMesaDia || []).map((m) => [m.dia, m.nombre, String(m.facturas), ...valoresDiscriminados(m).map(money)]),
         };
       case 'formapago':
         return {
@@ -491,13 +516,14 @@ export default function Reportes() {
         };
       case 'facturas':
         return {
-          columnas: ['# Factura', 'Fecha', 'Mesa/Cliente', 'Forma de pago', 'Total'],
+          columnas: ['# Factura', 'Fecha', 'Mesa/Cliente', 'Forma de pago', 'DIAN', ...COLS_DISCRIMINADAS],
           filas: (rep.detalle || []).map((d) => [
             `#${d.numero}`,
             fechaHoraColombia(d.fecha),
             d.ubicacion === 'Directa' ? d.cliente : d.ubicacion,
             d.formaPago,
-            money(d.total),
+            d.estadoDIAN || '',
+            ...valoresDiscriminados(d).map(money),
           ]),
         };
       case 'resumen-facturas-notas':
@@ -796,6 +822,8 @@ export default function Reportes() {
             <div className="card metric"><div className="metric-label">Unidades vendidas</div><div className="metric-value">{t.unidades}</div></div>
             <div className="card metric"><div className="metric-label">Subtotal (neto)</div><div className="metric-value">{money(t.subtotal)}</div></div>
             <div className="card metric"><div className="metric-label">Impuesto</div><div className="metric-value">{money(t.impuesto)}</div></div>
+            <div className="card metric"><div className="metric-label">Propinas</div><div className="metric-value">{money(t.propina || 0)}</div></div>
+            <div className="card metric"><div className="metric-label">Total facturado (DIAN)</div><div className="metric-value" style={{ color: 'var(--green)' }}>{money(t.totalFactura ?? t.total)}</div></div>
             {t.notasCredito > 0 && <div className="card metric"><div className="metric-label">Notas crédito</div><div className="metric-value">−{money(t.notasCredito)}</div></div>}
             {t.notasDebito > 0 && <div className="card metric"><div className="metric-label">Notas débito</div><div className="metric-value">+{money(t.notasDebito)}</div></div>}
             {t.retenciones > 0 && <div className="card metric"><div className="metric-label">Retenciones</div><div className="metric-value">−{money(t.retenciones)}</div></div>}
@@ -823,22 +851,24 @@ export default function Reportes() {
       case 'mesera':
         return rep.porMesera.length === 0 ? <p className="empty">Sin datos.</p> : (
           <table>
-            <thead><tr><th>Mesera</th><th>Facturas</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+            <thead><tr><th>Mesera</th><th>Facturas</th><ThDiscriminadas /></tr></thead>
             <tbody>
               {rep.porMesera.map((m) => (
-                <tr key={m.nombre}><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{money(m.total)}</td></tr>
+                <tr key={m.nombre}><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><TdDiscriminadas v={m} /></tr>
               ))}
+              <FilaTotalDiscriminada filas={rep.porMesera} columnasAntes={2} />
             </tbody>
           </table>
         );
       case 'mesa':
         return (rep.porMesa?.length ?? 0) === 0 ? <p className="empty">Sin datos.</p> : (
           <table>
-            <thead><tr><th>Mesa</th><th>Facturas</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+            <thead><tr><th>Mesa</th><th>Facturas</th><ThDiscriminadas /></tr></thead>
             <tbody>
               {rep.porMesa.map((m) => (
-                <tr key={m.nombre}><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{money(m.total)}</td></tr>
+                <tr key={m.nombre}><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><TdDiscriminadas v={m} /></tr>
               ))}
+              <FilaTotalDiscriminada filas={rep.porMesa} columnasAntes={2} />
             </tbody>
           </table>
         );
@@ -848,19 +878,15 @@ export default function Reportes() {
         const dias = [...new Set(filasDia.map((m) => m.dia))];
         return (
           <table>
-            <thead><tr><th>Día</th><th>Mesa</th><th>Facturas</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+            <thead><tr><th>Día</th><th>Mesa</th><th>Facturas</th><ThDiscriminadas /></tr></thead>
             <tbody>
               {dias.map((dia) => {
                 const delDia = filasDia.filter((m) => m.dia === dia);
                 return [
                   ...delDia.map((m) => (
-                    <tr key={`${dia}-${m.nombre}`}><td className="mini">{dia}</td><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{money(m.total)}</td></tr>
+                    <tr key={`${dia}-${m.nombre}`}><td className="mini">{dia}</td><td style={{ fontWeight: 600 }}>{m.nombre}</td><td>{m.facturas}</td><TdDiscriminadas v={m} /></tr>
                   )),
-                  <tr key={`${dia}-total`} style={{ background: 'var(--panel-2)' }}>
-                    <td colSpan={2} style={{ fontWeight: 800 }}>Total {dia}</td>
-                    <td style={{ fontWeight: 700 }}>{delDia.reduce((s, m) => s + m.facturas, 0)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 800 }}>{money(delDia.reduce((s, m) => s + m.total, 0))}</td>
-                  </tr>,
+                  <FilaTotalDiscriminada key={`${dia}-total`} filas={delDia} columnasAntes={3} etiqueta={`Total ${dia}`} />,
                 ];
               })}
             </tbody>
@@ -881,7 +907,7 @@ export default function Reportes() {
       case 'facturas':
         return (rep.detalle?.length ?? 0) === 0 ? <p className="empty">Sin datos.</p> : (
           <table>
-            <thead><tr><th># Factura</th><th>Fecha</th><th>Mesa/Cliente</th><th>Forma de pago</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+            <thead><tr><th># Factura</th><th>Fecha</th><th>Mesa/Cliente</th><th>Forma de pago</th><th>DIAN</th><ThDiscriminadas /></tr></thead>
             <tbody>
               {rep.detalle.map((d) => (
                 <tr key={d.numero}>
@@ -889,9 +915,11 @@ export default function Reportes() {
                   <td className="mini">{fechaHoraColombia(d.fecha)}</td>
                   <td>{d.ubicacion === 'Directa' ? d.cliente : d.ubicacion}</td>
                   <td>{d.formaPago}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(d.total)}</td>
+                  <td className="mini">{d.estadoDIAN === 'NO_APLICA' ? 'No electrónica' : (d.estadoDIAN || '—')}</td>
+                  <TdDiscriminadas v={d} />
                 </tr>
               ))}
+              <FilaTotalDiscriminada filas={rep.detalle.map((d) => ({ ...d, facturas: 1 }))} columnasAntes={5} />
             </tbody>
           </table>
         );
