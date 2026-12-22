@@ -398,6 +398,45 @@ router.get('/recogidas-caja', wrap(async (req, res) => {
 }));
 
 // Reporte completo de ventas (filtro opcional ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD)
+// Busca una factura por numero (interno del POS o el oficial de la DIAN: "RM1C-452", "RM1C452" o "452")
+// y la devuelve completa para verla e imprimirla desde Reportes.
+router.get('/buscar-factura', wrap(async (req, res) => {
+  const texto = String(req.query.numero || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  const sufijo = texto.match(/(\d+)$/)?.[1] || '';
+  const numero = Number(sufijo);
+  if (!Number.isSafeInteger(numero) || numero <= 0) return res.status(400).json({ error: 'Escribe el número de la factura' });
+  const prefijo = texto.slice(0, texto.length - sufijo.length);
+  const include = {
+    pedido: { include: { mesa: true, mesera: true, items: { include: { producto: true } } } },
+    cliente: true,
+    usuario: true,
+    apertura: { include: { caja: true } },
+    detalle: { include: { producto: { include: { impuesto: true } } } },
+    tipoDocumento: true,
+    compania: true,
+    centroOperacion: true,
+  };
+  const [porInterno, porDian, ventas] = await Promise.all([
+    prisma.factura.findMany({ where: { numeroFactura: numero }, include: { ...include, notasCredito: true, notasDebito: true, retenciones: true }, take: 20 }),
+    prisma.factura.findMany({ where: { numeroFactus: { endsWith: sufijo } }, include: { ...include, notasCredito: true, notasDebito: true, retenciones: true }, take: 20 }),
+    prisma.facturaVenta.findMany({ where: { numeroFactura: numero }, include, take: 20 }),
+  ]);
+  const vistas = new Set();
+  const resultados = [];
+  const agregar = (f, coincidencia) => {
+    if (vistas.has(f.id)) return;
+    if (prefijo && !String(f.prefijo || '').toUpperCase().startsWith(prefijo)
+      && !String(f.numeroFactus || '').toUpperCase().startsWith(prefijo)) return;
+    vistas.add(f.id);
+    resultados.push({ ...f, notasCredito: f.notasCredito || [], notasDebito: f.notasDebito || [], retenciones: f.retenciones || [], coincidencia });
+  };
+  // Primero el numero oficial (DIAN), que es el que aparece en el reporte y en la tirilla.
+  porDian.filter((f) => String(f.numeroFactus).match(/(\d+)$/)?.[1] === sufijo).forEach((f) => agregar(f, 'DIAN'));
+  porInterno.forEach((f) => agregar(f, 'POS'));
+  ventas.forEach((f) => agregar(f, 'POS'));
+  res.json(resultados.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+}));
+
 router.get('/', wrap(async (req, res) => {
   const { desde, hasta } = req.query;
   const where = {};

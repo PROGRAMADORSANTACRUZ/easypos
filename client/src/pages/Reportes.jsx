@@ -5,7 +5,9 @@ import { api, money } from '../api.js';
 import { abrirVentanaVacia, escribirEImprimir } from '../print.js';
 import { diaColombia } from '../fechaComercial.js';
 import { useToast } from '../App.jsx';
-import { LoadingState } from '../components/ui/index.jsx';
+import { LoadingState, Modal, Button } from '../components/ui/index.jsx';
+import { htmlReciboVistaPrevia } from './Facturas.jsx';
+import { numeroInternoDistinto, numeroOficialFactura } from '../numeroOficial.js';
 import { fechaHoraColombia, notaMovimientos, columnasMovimientos, filaMovimiento } from '../reporteMovimientosCaja.js';
 import { notaRecogidas, columnasRecogidas, filaRecogida, totalesRecogidas } from '../reporteRecogidasCaja.js';
 import DocumentosCaja, { columnasDocumentosCaja, filaDocumentoCaja } from '../components/DocumentosCaja.jsx';
@@ -249,6 +251,37 @@ export default function Reportes() {
   const [filtrosDocumentos, setFiltrosDocumentos] = useState({ desde: hoy, hasta: hoy });
   const consultaDocumentos = useRef(0);
   const notify = useToast();
+  // Buscador de factura por numero (interno o DIAN) con vista previa e impresion.
+  const [numeroBuscado, setNumeroBuscado] = useState('');
+  const [buscandoFactura, setBuscandoFactura] = useState(false);
+  const [coincidencias, setCoincidencias] = useState(null);
+  const [vistaFactura, setVistaFactura] = useState(null);
+  const verFactura = async (factura) => {
+    setCoincidencias(null);
+    const titulo = `Factura ${numeroOficialFactura(factura) || factura.numeroFactura}`;
+    setVistaFactura({ titulo, html: null });
+    try {
+      setVistaFactura({ titulo, html: await htmlReciboVistaPrevia(factura) });
+    } catch (e) {
+      setVistaFactura(null);
+      notify(e.message, 'err');
+    }
+  };
+  const buscarFactura = async (e) => {
+    e.preventDefault();
+    if (!numeroBuscado.trim()) return;
+    setBuscandoFactura(true);
+    try {
+      const encontradas = await api.get(`/reportes/buscar-factura?numero=${encodeURIComponent(numeroBuscado.trim())}`);
+      if (!encontradas.length) notify(`No se encontró la factura ${numeroBuscado.trim()}`, 'err');
+      else if (encontradas.length === 1) await verFactura(encontradas[0]);
+      else setCoincidencias(encontradas);
+    } catch (err) {
+      notify(err.message, 'err');
+    } finally {
+      setBuscandoFactura(false);
+    }
+  };
 
   const cargarDocumentos = async (inicio = desde, fin = hasta) => {
     const consulta = ++consultaDocumentos.current;
@@ -1236,6 +1269,16 @@ export default function Reportes() {
           <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <h3 style={{ margin: 0 }}>{actual?.nombre}</h3>
             <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', maxWidth: '100%' }}>
+              <form className="row" style={{ gap: 6, alignItems: 'flex-end' }} onSubmit={buscarFactura}>
+                <div className="field" style={{ margin: 0 }}>
+                  <label htmlFor="reporte-buscar-factura">Buscar factura</label>
+                  <input id="reporte-buscar-factura" type="search" value={numeroBuscado} placeholder="Ej: RM1C-452 o 452"
+                    onChange={(e) => setNumeroBuscado(e.target.value)} style={{ width: 170 }} />
+                </div>
+                <button className="btn btn-sm" type="submit" disabled={buscandoFactura || !numeroBuscado.trim()} title="Ver la factura">
+                  {buscandoFactura ? 'Buscando…' : '👁 Ver'}
+                </button>
+              </form>
               <div className="field" style={{ margin: 0 }}>
                 <label htmlFor="reporte-desde">Desde</label>
                 <input id="reporte-desde" type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} />
@@ -1333,6 +1376,46 @@ export default function Reportes() {
           <div className="crud-table-scroll crud-table-scroll--vertical" style={{ marginTop: 14 }} role="region" aria-label={actual?.nombre} tabIndex={0}>{contenido()}</div>
         </div>
       </div>
+
+      {coincidencias && (
+        <Modal title={`Facturas con el número ${numeroBuscado.trim()}`} onClose={() => setCoincidencias(null)} size="md">
+          <table>
+            <thead><tr><th>Factura</th><th>Fecha</th><th>Cliente</th><th style={{ textAlign: 'right' }}>Total</th><th /></tr></thead>
+            <tbody>
+              {coincidencias.map((f) => (
+                <tr key={f.id}>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{numeroOficialFactura(f)}</div>
+                    {numeroInternoDistinto(f) && <div className="mini">POS: {numeroInternoDistinto(f)}</div>}
+                  </td>
+                  <td className="mini">{fechaHoraColombia(f.createdAt)}</td>
+                  <td>{String(f.cliente?.nombre || f.nombreCliente || 'CONSUMIDOR FINAL').toUpperCase()}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{money((Number(f.total) || 0) + (Number(f.propina) || 0))}</td>
+                  <td><Button size="sm" onClick={() => verFactura(f)}>👁 Ver</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Modal>
+      )}
+
+      {vistaFactura && (
+        <Modal
+          title={vistaFactura.titulo}
+          onClose={() => setVistaFactura(null)}
+          size="md"
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setVistaFactura(null)}>Cerrar</Button>
+              <Button variant="primary" disabled={!vistaFactura.html} onClick={() => escribirEImprimir(abrirVentanaVacia(), vistaFactura.html)}>🖨️ Imprimir</Button>
+            </>
+          )}
+        >
+          {vistaFactura.html
+            ? <iframe title={vistaFactura.titulo} srcDoc={vistaFactura.html} style={{ width: '100%', height: '65vh', border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
+            : <LoadingState label="Cargando factura…" />}
+        </Modal>
+      )}
     </div>
   );
 }
