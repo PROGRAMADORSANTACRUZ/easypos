@@ -125,7 +125,7 @@ function TablaPeriodo({ datos, maxTotal }) {
               <div className="barra"><span style={{ width: `${(v.total / maxTotal) * 100}%` }} /></div>
             </td>
             <td>{v.facturas}</td>
-            <td className="mini" style={{ whiteSpace: 'nowrap', fontWeight: 600 }} title="Primera y última factura del periodo">{v.rango || '—'}</td>
+            <td className="mini" style={{ fontWeight: 600, maxWidth: 260, whiteSpace: 'normal' }} title="Consecutivos de facturas del periodo (cada bloque seguido)">{v.rango || '—'}</td>
             <TdDiscriminadas v={v} />
           </tr>
         ))}

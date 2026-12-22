@@ -95,11 +95,21 @@ function prefijoYNumero(f) {
   return Number.isFinite(numero) && numero > 0 ? { prefijo: f.prefijo || '', numero } : null;
 }
 
-// "RM1C 449-548 · FV 10-12": primera y ultima factura del periodo por prefijo.
-function textoRangos(rangos) {
+// Bloques de consecutivos del periodo por prefijo: "RM1C 102-210, 441-443 · FV 10-12".
+// Si hay un salto (una factura de otro dia o un numero que falta), se ve como un bloque aparte.
+export function textoRangos(rangos) {
   return [...rangos.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([prefijo, { min, max }]) => `${prefijo ? `${prefijo} ` : ''}${min}${max !== min ? `-${max}` : ''}`)
+    .map(([prefijo, numeros]) => {
+      const ordenados = [...new Set(numeros)].sort((a, b) => a - b);
+      const bloques = [];
+      for (const numero of ordenados) {
+        const ultimo = bloques[bloques.length - 1];
+        if (ultimo && numero === ultimo[1] + 1) ultimo[1] = numero;
+        else bloques.push([numero, numero]);
+      }
+      return `${prefijo ? `${prefijo} ` : ''}${bloques.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')}`;
+    })
     .join(' · ');
 }
 
@@ -113,10 +123,9 @@ function agruparPeriodo(facturas, claveFn) {
     sumarDiscriminado(acc, f);
     const doc = prefijoYNumero(f);
     if (doc) {
-      const r = acc.rangos.get(doc.prefijo) || { min: doc.numero, max: doc.numero };
-      r.min = Math.min(r.min, doc.numero);
-      r.max = Math.max(r.max, doc.numero);
-      acc.rangos.set(doc.prefijo, r);
+      const numeros = acc.rangos.get(doc.prefijo) || [];
+      numeros.push(doc.numero);
+      acc.rangos.set(doc.prefijo, numeros);
     }
     mapa.set(clave, acc);
   }

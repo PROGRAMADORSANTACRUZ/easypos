@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:1/test';
-const { aceptadaEnDian, fechaDianFactura, fechaValidacionDian } = await import('../src/routes/reportes.js');
+const { aceptadaEnDian, fechaDianFactura, fechaValidacionDian, textoRangos } = await import('../src/routes/reportes.js');
 
 test('fecha DIAN: la del envio aceptado a Factus; sin envio, la de validacion; si no, la de venta', () => {
   const vendida = new Date('2026-12-15T18:17:41Z');
@@ -23,4 +23,10 @@ test('solo cuentan para la DIAN las aceptadas en produccion', () => {
   assert.equal(aceptadaEnDian({ estadoDIAN: 'ACEPTADA', numeroFactus: 'RM1C443' }), true);
   assert.equal(aceptadaEnDian({ estadoDIAN: 'ACEPTADA', numeroFactus: 'SETP990000003' }), false);
   assert.equal(aceptadaEnDian({ estadoDIAN: 'ERROR', numeroFactus: null }), false);
+});
+
+test('el rango del dia muestra los bloques de consecutivos que tiene (no solo primera-ultima)', () => {
+  const numeros = [...Array.from({ length: 109 }, (_, i) => 102 + i), 441, 442, 443];
+  assert.equal(textoRangos(new Map([['RM1C', numeros]])), 'RM1C 102-210, 441-443');
+  assert.equal(textoRangos(new Map([['RM1C', [5, 6, 7]], ['FV', [10]]])), 'FV 10 · RM1C 5-7');
 });
