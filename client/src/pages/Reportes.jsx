@@ -251,6 +251,8 @@ export default function Reportes() {
   const [filtrosDocumentos, setFiltrosDocumentos] = useState({ desde: hoy, hasta: hoy });
   const consultaDocumentos = useRef(0);
   const notify = useToast();
+  // Reportes de ventas: por fecha de venta (POS) o por fecha en que la DIAN valido la factura (cuadra con el archivo DIAN).
+  const [agruparPor, setAgruparPor] = useState('venta');
   // Buscador de factura por numero (interno o DIAN) con vista previa e impresion.
   const [numeroBuscado, setNumeroBuscado] = useState('');
   const [buscandoFactura, setBuscandoFactura] = useState(false);
@@ -422,6 +424,7 @@ export default function Reportes() {
     const params = new URLSearchParams();
     if (desde) params.set('desde', desde);
     if (hasta) params.set('hasta', hasta);
+    if (agruparPor === 'dian') params.set('agrupar', 'dian');
     const qs = params.toString();
     api.get(`/reportes${qs ? `?${qs}` : ''}`).then(setRep).catch((e) => notify(e.message, 'err'));
     api.get(`/reportes/pedidos-mesa${qs ? `?${qs}` : ''}`).then(setPedidosMesa).catch(() => setPedidosMesa([]));
@@ -439,7 +442,7 @@ export default function Reportes() {
     if (sel === 'movimientos-caja') return cargarMovimientos(hoy, hoy);
     if (sel === 'recogidas-caja') return cargarRecogidas(hoy, hoy);
     if (sel === 'documentos-caja') return cargarDocumentos(hoy, hoy);
-    api.get(`/reportes?desde=${hoy}&hasta=${hoy}`).then(setRep).catch((e) => notify(e.message, 'err'));
+    api.get(`/reportes?desde=${hoy}&hasta=${hoy}${agruparPor === 'dian' ? '&agrupar=dian' : ''}`).then(setRep).catch((e) => notify(e.message, 'err'));
     api.get(`/reportes/pedidos-mesa?desde=${hoy}&hasta=${hoy}`).then(setPedidosMesa).catch(() => setPedidosMesa([]));
     api.get(`/reportes/cocina?desde=${hoy}&hasta=${hoy}`).then(setCocina).catch(() => setCocina([]));
     api.get(`/reportes/prefacturas?desde=${hoy}&hasta=${hoy}`).then(setPrefacturas).catch(() => setPrefacturas([]));
@@ -448,6 +451,13 @@ export default function Reportes() {
   useEffect(() => {
     if (REPORTES_PROPIOS.includes(sel) || !rep) cargar();
   }, [sel]);
+  // Al cambiar "Agrupar por" se vuelven a consultar las ventas (no aplica a los reportes con consulta propia).
+  const agrupacionInicial = useRef(true);
+  useEffect(() => {
+    if (agrupacionInicial.current) { agrupacionInicial.current = false; return; }
+    if (!REPORTES_PROPIOS.includes(sel)) cargar();
+  }, [agruparPor]);
+  const usaAgrupacion = !REPORTES_PROPIOS.includes(sel) && !['gastos', 'insumos', 'compras-insumo', 'pedidos-mesa', 'historial-pedidos', 'cocina', 'prefacturas'].includes(sel);
 
   const maxDia = useMemo(() => Math.max(1, ...(rep?.ventasPorDia || []).map((v) => v.total)), [rep]);
   const maxSemana = useMemo(() => Math.max(1, ...(rep?.ventasPorSemana || []).map((v) => v.total)), [rep]);
@@ -698,7 +708,8 @@ export default function Reportes() {
 
   const rangoDesde = sel === 'historial-pedidos' ? filtrosHistorial.desde : sel === 'resumen-facturas-notas' ? filtrosResumen.desde : sel === 'revision-diaria-pdv' ? filtrosRevision.desde : sel === 'movimientos-caja' ? filtrosMovimientos.desde : sel === 'recogidas-caja' ? filtrosRecogidas.desde : sel === 'documentos-caja' ? filtrosDocumentos.desde : desde;
   const rangoHasta = sel === 'historial-pedidos' ? filtrosHistorial.hasta : sel === 'resumen-facturas-notas' ? filtrosResumen.hasta : sel === 'revision-diaria-pdv' ? filtrosRevision.hasta : sel === 'movimientos-caja' ? filtrosMovimientos.hasta : sel === 'recogidas-caja' ? filtrosRecogidas.hasta : sel === 'documentos-caja' ? filtrosDocumentos.hasta : hasta;
-  const rangoTexto = (rangoDesde || rangoHasta ? `${rangoDesde || '...'} a ${rangoHasta || '...'}` : 'Todo el histórico')
+  const rangoTexto = (usaAgrupacion && agruparPor === 'dian' ? 'Por fecha DIAN (solo aceptadas) · ' : '')
+    + (rangoDesde || rangoHasta ? `${rangoDesde || '...'} a ${rangoHasta || '...'}` : 'Todo el histórico')
     + (sel === 'historial-pedidos' && filtrosHistorial.motivo ? ` · Motivo: ${filtrosHistorial.motivo}` : '')
     + (sel === 'revision-diaria-pdv' && centroRevision ? ` · Centro: ${centrosRevision.find(([id]) => id === centroRevision)?.[1]}` : '')
     + (sel === 'revision-diaria-pdv' && cajaRevision ? ` · Caja: ${cajasRevision.find(([id]) => id === cajaRevision)?.[1]}` : '')
@@ -1279,6 +1290,15 @@ export default function Reportes() {
                   {buscandoFactura ? 'Buscando…' : '👁 Ver'}
                 </button>
               </form>
+              {usaAgrupacion && (
+                <div className="field" style={{ margin: 0 }}>
+                  <label htmlFor="reporte-agrupar" title="Fecha DIAN: solo facturas aceptadas, en el día en que la DIAN las validó (cuadra con el archivo de la DIAN)">Agrupar por</label>
+                  <select id="reporte-agrupar" value={agruparPor} onChange={(e) => setAgruparPor(e.target.value)}>
+                    <option value="venta">Fecha de venta</option>
+                    <option value="dian">Fecha DIAN</option>
+                  </select>
+                </div>
+              )}
               <div className="field" style={{ margin: 0 }}>
                 <label htmlFor="reporte-desde">Desde</label>
                 <input id="reporte-desde" type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} />

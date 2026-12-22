@@ -43,6 +43,47 @@ export function sumarDiscriminado(acc, f) {
   return acc;
 }
 
+// --- Fecha DIAN (reportes agrupados como el archivo de la DIAN) ---
+const DIAS_ATRAS_DIAN = 30;
+export const aceptadaEnDian = (f) => f.estadoDIAN === 'ACEPTADA' && Boolean(f.numeroFactus) && !/^SETP/i.test(String(f.numeroFactus));
+
+// "17-12-2026 04:32:27 PM", "2026-12-17 16:32:27" o ISO -> Date. Sin zona se toma como hora de Colombia.
+export function fechaValidacionDian(texto) {
+  const valor = String(texto || '').trim();
+  if (!valor) return null;
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(valor)) {
+    const fecha = new Date(valor);
+    return Number.isNaN(fecha.getTime()) ? null : fecha;
+  }
+  const dma = valor.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?/);
+  const amd = valor.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?/);
+  const partes = dma ? { d: dma[1], m: dma[2], a: dma[3], h: dma[4], mi: dma[5], s: dma[6], ampm: dma[7] }
+    : amd ? { a: amd[1], m: amd[2], d: amd[3], h: amd[4], mi: amd[5], s: amd[6], ampm: amd[7] } : null;
+  if (!partes) return null;
+  let hora = Number(partes.h) % (partes.ampm ? 12 : 24);
+  if (/p/i.test(partes.ampm || '')) hora += 12;
+  return new Date(Date.UTC(Number(partes.a), Number(partes.m) - 1, Number(partes.d), hora + 5, Number(partes.mi), Number(partes.s || 0)));
+}
+
+// Fecha del envio aceptado a Factus por factura (los 8 primeros caracteres del id van en el reference_code).
+async function fechasEnvioDian(desde) {
+  const logs = await prisma.logIntegracion.findMany({
+    where: { sistema: 'FACTUS', estado: 'OK', tipo: { startsWith: 'FACTURA:' }, ...(desde && { fecha: { gte: desde } }) },
+    select: { tipo: true, fecha: true },
+  });
+  const fechas = new Map();
+  for (const log of logs) {
+    const id8 = log.tipo.match(/-([0-9a-f]{8})$/i)?.[1]?.toLowerCase();
+    if (id8 && (!fechas.has(id8) || fechas.get(id8) < log.fecha)) fechas.set(id8, log.fecha);
+  }
+  return fechas;
+}
+
+export function fechaDianFactura(f, fechas) {
+  const id8 = String(f.id || '').replace(/-/g, '').slice(0, 8).toLowerCase();
+  return fechas.get(id8) || fechaValidacionDian(f.fechaAceptacion) || f.createdAt;
+}
+
 // Numero oficial para el rango del periodo: el de la DIAN si la acepto (RM1C452), si no el interno del POS.
 function prefijoYNumero(f) {
   const dian = String(f.numeroFactus || '');
@@ -439,11 +480,16 @@ router.get('/buscar-factura', wrap(async (req, res) => {
 
 router.get('/', wrap(async (req, res) => {
   const { desde, hasta } = req.query;
+  // agrupar=dian: solo facturas aceptadas por la DIAN, ubicadas en el dia en que la DIAN las valido (como el archivo DIAN).
+  const porFechaDian = req.query.agrupar === 'dian';
+  const inicio = desde ? inicioDiaColombia(desde) : null;
+  const fin = hasta ? finDiaColombia(hasta) : null;
   const where = {};
-  if (desde || hasta) {
+  if (inicio || fin) {
     where.createdAt = {};
-    if (desde) where.createdAt.gte = inicioDiaColombia(desde);
-    if (hasta) where.createdAt.lt = finDiaColombia(hasta);
+    // Una factura vendida dias antes pudo validarse en la DIAN dentro del rango.
+    if (inicio) where.createdAt.gte = porFechaDian ? new Date(inicio.getTime() - DIAS_ATRAS_DIAN * 86400000) : inicio;
+    if (fin) where.createdAt.lt = fin;
   }
 
   const include = {
@@ -460,12 +506,20 @@ router.get('/', wrap(async (req, res) => {
       where,
       include: { ...include, notasCredito: true, notasDebito: true, retenciones: true },
     }),
-    prisma.facturaVenta.findMany({ where, include }),
+    porFechaDian ? [] : prisma.facturaVenta.findMany({ where, include }),
   ]);
-  const facturas = [
+  let facturas = [
     ...facturasElectronicas,
     ...facturasVenta.map((f) => ({ ...f, notasCredito: [], notasDebito: [], retenciones: [] })),
-  ].sort((a, b) => b.createdAt - a.createdAt);
+  ];
+  if (porFechaDian) {
+    const fechas = await fechasEnvioDian(inicio ? new Date(inicio.getTime() - DIAS_ATRAS_DIAN * 86400000) : null);
+    facturas = facturas
+      .filter(aceptadaEnDian)
+      .map((f) => ({ ...f, createdAt: fechaDianFactura(f, fechas) }))
+      .filter((f) => (!inicio || f.createdAt >= inicio) && (!fin || f.createdAt < fin));
+  }
+  facturas.sort((a, b) => b.createdAt - a.createdAt);
 
   // Compras del mismo periodo (filtran por su propia fecha)
   const whereCompras = {};
