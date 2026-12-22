@@ -43,17 +43,45 @@ export function sumarDiscriminado(acc, f) {
   return acc;
 }
 
+// Numero oficial para el rango del periodo: el de la DIAN si la acepto (RM1C452), si no el interno del POS.
+function prefijoYNumero(f) {
+  const dian = String(f.numeroFactus || '');
+  if (f.estadoDIAN === 'ACEPTADA' && dian && !/^SETP/i.test(dian)) {
+    const partes = dian.match(/^(.*?)(\d+)$/);
+    if (partes) return { prefijo: partes[1], numero: Number(partes[2]) };
+  }
+  const numero = Number(f.numeroFactura);
+  return Number.isFinite(numero) && numero > 0 ? { prefijo: f.prefijo || '', numero } : null;
+}
+
+// "RM1C 449-548 · FV 10-12": primera y ultima factura del periodo por prefijo.
+function textoRangos(rangos) {
+  return [...rangos.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([prefijo, { min, max }]) => `${prefijo ? `${prefijo} ` : ''}${min}${max !== min ? `-${max}` : ''}`)
+    .join(' · ');
+}
+
 function agruparPeriodo(facturas, claveFn) {
   const mapa = new Map();
   for (const f of facturas) {
     const clave = claveFn(new Date(f.createdAt));
-    const acc = mapa.get(clave) || { clave, total: 0, facturas: 0 };
+    const acc = mapa.get(clave) || { clave, total: 0, facturas: 0, rangos: new Map() };
     acc.total += f.total;
     acc.facturas += 1;
     sumarDiscriminado(acc, f);
+    const doc = prefijoYNumero(f);
+    if (doc) {
+      const r = acc.rangos.get(doc.prefijo) || { min: doc.numero, max: doc.numero };
+      r.min = Math.min(r.min, doc.numero);
+      r.max = Math.max(r.max, doc.numero);
+      acc.rangos.set(doc.prefijo, r);
+    }
     mapa.set(clave, acc);
   }
-  return [...mapa.values()].sort((a, b) => (a.clave < b.clave ? 1 : -1));
+  return [...mapa.values()]
+    .map(({ rangos, ...resto }) => ({ ...resto, rango: textoRangos(rangos) }))
+    .sort((a, b) => (a.clave < b.clave ? 1 : -1));
 }
 
 // Agrupa productos vendidos por clave de periodo -> [{ nombre, cantidad, total }]

@@ -97,12 +97,13 @@ const ThDiscriminadas = () => COLS_DISCRIMINADAS.map((c, i) => <th key={c} style
 const TdDiscriminadas = ({ v, fuerte = false }) => valoresDiscriminados(v).map((valor, i) => (
   <td key={i} style={{ textAlign: 'right', fontWeight: i >= 2 || fuerte ? 700 : 400, ...(i === 4 && { color: 'var(--green)' }) }}>{money(valor)}</td>
 ));
-const FilaTotalDiscriminada = ({ filas, columnasAntes, etiqueta = 'Total' }) => {
+const FilaTotalDiscriminada = ({ filas, columnasAntes, etiqueta = 'Total', columnasDespues = 0 }) => {
   const suma = sumaDiscriminada(filas);
   return (
     <tr style={{ background: 'var(--panel-2)' }}>
       <td colSpan={columnasAntes - 1} style={{ fontWeight: 800 }}>{etiqueta}</td>
       <td style={{ fontWeight: 700 }}>{filas.reduce((s, v) => s + (v.facturas || 0), 0)}</td>
+      {columnasDespues > 0 && <td colSpan={columnasDespues} />}
       {suma.map((valor, i) => <td key={i} style={{ textAlign: 'right', fontWeight: 800, ...(i === 4 && { color: 'var(--green)' }) }}>{money(valor)}</td>)}
     </tr>
   );
@@ -113,7 +114,7 @@ function TablaPeriodo({ datos, maxTotal }) {
   if (!datos?.length) return <p className="empty">Aún no hay ventas.</p>;
   return (
     <table>
-      <thead><tr><th>Periodo</th><th>Facturas</th><ThDiscriminadas /></tr></thead>
+      <thead><tr><th>Periodo</th><th>Facturas</th><th>Rango</th><ThDiscriminadas /></tr></thead>
       <tbody>
         {datos.map((v) => (
           <tr key={v.clave}>
@@ -122,10 +123,11 @@ function TablaPeriodo({ datos, maxTotal }) {
               <div className="barra"><span style={{ width: `${(v.total / maxTotal) * 100}%` }} /></div>
             </td>
             <td>{v.facturas}</td>
+            <td className="mini" style={{ whiteSpace: 'nowrap', fontWeight: 600 }} title="Primera y última factura del periodo">{v.rango || '—'}</td>
             <TdDiscriminadas v={v} />
           </tr>
         ))}
-        {datos.length > 1 && <FilaTotalDiscriminada filas={datos} columnasAntes={2} />}
+        {datos.length > 1 && <FilaTotalDiscriminada filas={datos} columnasAntes={2} columnasDespues={1} />}
       </tbody>
     </table>
   );
@@ -475,8 +477,8 @@ export default function Reportes() {
       case 'mes': {
         const fuente = sel === 'dia' ? rep.ventasPorDia : sel === 'semana' ? rep.ventasPorSemana : rep.ventasPorMes;
         return {
-          columnas: ['Periodo', 'Facturas', ...COLS_DISCRIMINADAS],
-          filas: (fuente || []).map((v) => [v.clave, String(v.facturas), ...valoresDiscriminados(v).map(money)]),
+          columnas: ['Periodo', 'Facturas', 'Rango', ...COLS_DISCRIMINADAS],
+          filas: (fuente || []).map((v) => [v.clave, String(v.facturas), v.rango || '', ...valoresDiscriminados(v).map(money)]),
         };
       }
       case 'prod-dia':
