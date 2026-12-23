@@ -340,13 +340,11 @@ router.get('/activa', wrap(async (req, res) => {
   res.json(ap);
 }));
 
-// Cuentas contables que se pueden usar en un egreso de caja (activas de gasto o costo). Solo lectura: el cajero
-// las necesita para registrar egresos sin tener acceso al modulo de Cuentas contables.
+// Cuentas contables activas para los movimientos de caja (egresos: gasto/costo; ingresos: las demas). Solo lectura:
+// el cajero las necesita para registrar ingresos y egresos sin tener acceso al modulo de Cuentas contables.
 router.get('/cuentas-egreso', wrap(async (req, res) => {
   const cuentas = await prisma.cuentaContable.findMany({ where: { activo: true }, orderBy: { codigo: 'asc' } });
-  res.json(cuentas
-    .filter((cuenta) => ['GASTO', 'COSTO'].includes(String(cuenta.tipo || '').toUpperCase()))
-    .map(({ id, codigo, nombre, tipo, activo }) => ({ id, codigo, nombre, tipo, activo })));
+  res.json(cuentas.map(({ id, codigo, nombre, tipo, activo }) => ({ id, codigo, nombre, tipo, activo })));
 }));
 
 router.get('/:id', wrap(async (req, res) => {
@@ -578,8 +576,11 @@ router.post('/:id/movimientos', wrap(async (req, res) => {
 
   if (cuentaContableId) {
     const cuenta = await prisma.cuentaContable.findUnique({ where: { id: cuentaContableId } });
-    if (!cuenta || !cuenta.activo || !['GASTO', 'COSTO'].includes(String(cuenta.tipo || '').toUpperCase())) {
-      return res.status(400).json({ error: 'La cuenta seleccionada no es una cuenta activa de gasto o costo' });
+    const esGasto = ['GASTO', 'COSTO'].includes(String(cuenta?.tipo || '').toUpperCase());
+    if (!cuenta || !cuenta.activo || (tipo === 'EGRESO' ? !esGasto : esGasto)) {
+      return res.status(400).json({ error: tipo === 'EGRESO'
+        ? 'La cuenta seleccionada no es una cuenta activa de gasto o costo'
+        : 'La cuenta seleccionada no es una cuenta activa para ingresos' });
     }
   }
 

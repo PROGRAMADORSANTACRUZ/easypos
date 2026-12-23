@@ -51,11 +51,13 @@ export default function Caja() {
   const cargar = async () => {
     try {
       setCargando(true);
-      // Las cuentas contables solo se usan para ingresos/egresos: sin ese permiso la caja igual debe cargar.
-      const [cs, aps, ctas] = await Promise.all([api.get('/cajas'), api.get('/aperturas'), api.get('/aperturas/cuentas-egreso').catch(() => [])]);
+      // Las cuentas se cargan aparte: si el usuario no puede ver alguna lista, igual le aparecen para ingresos y egresos.
+      api.get('/aperturas/cuentas-egreso')
+        .then((ctas) => setCuentasContables(Array.isArray(ctas) ? ctas : []))
+        .catch((e) => notify(`No se pudieron cargar las cuentas contables: ${e.message}`, 'err'));
+      const [cs, aps] = await Promise.all([api.get('/cajas'), api.get('/aperturas')]);
       setCajas(cs);
       setAperturas(aps);
-      setCuentasContables(Array.isArray(ctas) ? ctas : []);
     } catch (e) {
       notify(e.message, 'err');
     } finally {
@@ -171,7 +173,7 @@ export default function Caja() {
         tipo: tipoMovimiento,
         monto: Number(montoMovimiento),
         motivo: motivoMovimiento.trim(),
-        cuentaContableId: tipoMovimiento === 'EGRESO' ? cuentaContableId : null,
+        cuentaContableId: cuentaContableId || null,
       });
       notify(`${tipoMovimiento === 'INGRESO' ? 'Ingreso' : 'Egreso'} registrado`);
       if (ventana) {
@@ -517,17 +519,20 @@ export default function Caja() {
           )}
         >
           <form id="movimiento-caja-form" onSubmit={registrarMovimiento}>
-            {tipoMovimiento === 'EGRESO' && (
-              <div className="field">
-                <label htmlFor="movimiento-cuenta">Cuenta contable</label>
-                <select id="movimiento-cuenta" value={cuentaContableId} onChange={(e) => setCuentaContableId(e.target.value)} required>
-                  <option value="">Seleccionar cuenta…</option>
-                  {cuentasContables
-                    .filter((cuenta) => cuenta.activo && ['GASTO', 'COSTO'].includes(String(cuenta.tipo || '').toUpperCase()))
-                    .map((cuenta) => <option key={cuenta.id} value={cuenta.id}>{cuenta.codigo} · {cuenta.nombre}</option>)}
-                </select>
-              </div>
-            )}
+            {(() => {
+              const esGasto = (cuenta) => ['GASTO', 'COSTO'].includes(String(cuenta.tipo || '').toUpperCase());
+              const opciones = cuentasContables.filter((cuenta) => cuenta.activo && (tipoMovimiento === 'EGRESO' ? esGasto(cuenta) : !esGasto(cuenta)));
+              return (
+                <div className="field">
+                  <label htmlFor="movimiento-cuenta">Cuenta contable</label>
+                  <select id="movimiento-cuenta" value={cuentaContableId} onChange={(e) => setCuentaContableId(e.target.value)}
+                    required={tipoMovimiento === 'EGRESO' || opciones.length > 0}>
+                    <option value="">{opciones.length ? 'Seleccionar cuenta…' : 'No hay cuentas activas para este movimiento'}</option>
+                    {opciones.map((cuenta) => <option key={cuenta.id} value={cuenta.id}>{cuenta.codigo} · {cuenta.nombre}</option>)}
+                  </select>
+                </div>
+              );
+            })()}
             <div className="field">
               <label htmlFor="movimiento-monto">Monto</label>
               <input id="movimiento-monto" type="number" min="1" step="any" value={montoMovimiento} onChange={(e) => setMontoMovimiento(e.target.value)} required autoFocus placeholder="0" />
