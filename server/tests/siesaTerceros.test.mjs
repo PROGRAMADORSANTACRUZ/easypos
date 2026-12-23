@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantStorage } from '../src/prisma.js';
 import {
-  buscarTerceroPorNit, consultaDisponible, consultarTerceroCliente, erroresSiesa, guardarTerceroCliente, separarNombreSiesa,
+  buscarTerceroPorNit, condicionPagoDeFila, consultaDisponible, consultarTerceroCliente, erroresSiesa, guardarTerceroCliente, separarNombreSiesa,
 } from '../src/siesaTerceros.js';
 
 const env = { CONSULTA_API_URL: 'https://api.prueba/', CONSULTA_API_KEY: 'clave', SIESA_WS_CIA: '4' };
@@ -66,7 +66,7 @@ test('consultar: tercero nuevo no trae datos; uno existente devuelve lo que hoy 
   assert.equal(r2.resultado, 2);
   assert.deepEqual(r2.existente, {
     nombre: 'HERNANDEZ GUZMAN OSCAR DAVID', sucursal: '001', direccion: 'carrera 15A #68-15', ciudad: 'Barranquilla, Atlántico', ciudadNombre: 'Barranquilla',
-    departamentoCodigo: '', municipioCodigo: '', telefono: '1044616409', email: 'x@y.co',
+    departamentoCodigo: '', municipioCodigo: '', telefono: '1044616409', email: 'x@y.co', condicionPago: null,
   });
   assert.equal(existente.llamadas[1].ruta, '/clientes?cia=4&nit=1044616409');
 });
@@ -159,4 +159,28 @@ test('buscar por NIT: separa el nombre, arma los codigos de ubicacion y avisa si
 test('erroresSiesa lee f_detalle crudos o escapados', () => {
   assert.deepEqual(erroresSiesa('<f_detalle>Uno</f_detalle><f_detalle> </f_detalle>&lt;f_detalle&gt;Dos &amp; tres&lt;/f_detalle&gt;'), ['Uno', 'Dos & tres']);
   assert.deepEqual(erroresSiesa(SIN_ERRORES), []);
+});
+
+test('condicion de pago de Siesa: credito con sus dias o contado', () => {
+  assert.deepEqual(condicionPagoDeFila({ COND_PAGO: '01D', DESC_COND_PAGO: 'CREDITO 01 DIAS' }), { codigo: '01D', descripcion: 'CREDITO 01 DIAS', credito: true, dias: 1 });
+  assert.deepEqual(condicionPagoDeFila({ CONDICION_PAGO: 'CON', DESCRIPCION_CONDICION: 'CONTADO' }), { codigo: 'CON', descripcion: 'CONTADO', credito: false, dias: null });
+  assert.equal(condicionPagoDeFila({ COND_PAGO: '30D' }).dias, 30);
+  assert.equal(condicionPagoDeFila({ TERCERO: 'X' }), null);
+});
+
+test('buscar por NIT trae la condicion de pago; si /clientes no la tiene, la toma del detalle por compania', async () => {
+  const fila = { TERCERO: 'AGROPECUARIA SANTACRUZ LTDA', SUCURSAL: '001', DIRECCION: 'CALLE 4 # 2-21', COD_DEPTO: '08', COD_CIUDAD: '433' };
+  const solicitar = async (url, opciones) => {
+    const ruta = url.replace('https://api.prueba', '');
+    const responder = (json) => ({ ok: true, status: 200, text: async () => JSON.stringify(json) });
+    if (ruta === '/verificar-cliente') return responder({ resultado: 2 });
+    if (ruta.startsWith('/clientes?')) return responder({ data: [fila] });
+    if (ruta.startsWith('/clientes-por-cia-detalle')) {
+      return responder({ data: [{ NIT: '900391505', SUCURSAL: '001', COND_PAGO: 'CON', DESC_COND: 'CONTADO' },
+        { NIT: '830505537', SUCURSAL: '001', COND_PAGO: '01D', DESC_COND: 'CREDITO 01 DIAS' }] });
+    }
+    throw new Error(`ruta inesperada ${ruta} ${opciones?.method}`);
+  };
+  const r = await buscarTerceroPorNit('830505537', { env, solicitar });
+  assert.deepEqual(r.datos.condicionPago, { codigo: '01D', descripcion: 'CREDITO 01 DIAS', credito: true, dias: 1 });
 });

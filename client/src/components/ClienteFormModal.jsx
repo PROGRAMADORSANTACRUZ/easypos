@@ -256,6 +256,12 @@ export default function ClienteFormModal({ cliente = null, documentoInicial = ''
         email: (d.email || actual.email).slice(0, 50),
         municipioSiesaCodigo: d.municipioCodigo || actual.municipioSiesaCodigo,
         ciudad: d.ciudadNombre || actual.ciudad,
+        // Condicion de pago de Siesa: los clientes a credito (ej. 01D CREDITO 01 DIAS) no llevan forma de pago al facturar.
+        ...(d.condicionPago && {
+          condicionPago: d.condicionPago.credito ? 'CREDITO' : 'CONTADO',
+          creditoDias: d.condicionPago.credito ? (d.condicionPago.dias ?? actual.creditoDias) : '',
+          condicionPagoSiesa: [d.condicionPago.codigo, d.condicionPago.descripcion].filter(Boolean).join(' · '),
+        }),
       }));
       if (d.departamentoCodigo) setDepartamentoSiesaCodigo(d.departamentoCodigo);
       notify('Datos traídos de Siesa: revísalos y guarda para actualizarlos');
@@ -464,6 +470,25 @@ export default function ClienteFormModal({ cliente = null, documentoInicial = ''
                 <label>Correo</label>
                 <input type="email" maxLength={50} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="correo@ejemplo.com" />
               </div>
+              <div className="field">
+                <label htmlFor="cliente-condicion">Condición de pago</label>
+                <select id="cliente-condicion" value={form.condicionPago} onChange={(e) => setForm({ ...form, condicionPago: e.target.value })}>
+                  <option value="CONTADO">Contado</option>
+                  <option value="CREDITO">Crédito (sin forma de pago al facturar)</option>
+                </select>
+                {form.condicionPagoSiesa && (
+                  <div className="mini" style={{ marginTop: 4 }} title="Condición de pago del cliente en Siesa">
+                    Siesa: {form.condicionPagoSiesa}
+                  </div>
+                )}
+              </div>
+              {form.condicionPago === 'CREDITO' && (
+                <div className="field">
+                  <label htmlFor="cliente-credito-dias">Días de crédito</label>
+                  <input id="cliente-credito-dias" type="number" min="0" max="365" value={form.creditoDias}
+                    onChange={(e) => setForm({ ...form, creditoDias: e.target.value })} placeholder="Ej: 1, 30" />
+                </div>
+              )}
             </div>
           </form>
         </Modal>

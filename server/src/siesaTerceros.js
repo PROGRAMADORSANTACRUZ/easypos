@@ -55,6 +55,38 @@ export async function verificarTercero(nit, { env, solicitar } = {}) {
   return datos.resultado;
 }
 
+// Condicion de pago del cliente en Siesa (ej. 01D "CREDITO 01 DIAS" o CON "CONTADO"). La API no documenta el nombre de las
+// columnas, asi que se toman las que contienen "COND" (codigo corto y descripcion). Credito = descripcion con CREDITO o
+// codigo tipo 30D; los dias salen de "NN DIAS" o del codigo.
+export function condicionPagoDeFila(fila) {
+  if (!fila) return null;
+  const valores = Object.entries(fila)
+    .filter(([clave, valor]) => /COND/i.test(clave) && valor != null && String(valor).trim())
+    .map(([, valor]) => String(valor).trim());
+  if (!valores.length) return null;
+  const codigo = valores.find((valor) => /^[A-Z0-9]{1,3}$/i.test(valor)) || '';
+  const descripcion = valores.find((valor) => valor !== codigo) || '';
+  const texto = `${codigo} ${descripcion}`.toUpperCase();
+  const dias = Number(texto.match(/(\d+)\s*D[IÍ]AS/)?.[1] ?? codigo.match(/^(\d+)D$/i)?.[1] ?? NaN);
+  const credito = !/CONTADO/.test(texto) && (/CR[EÉ]DITO/.test(texto) || (Number.isFinite(dias) && dias > 0));
+  return { codigo: codigo.toUpperCase(), descripcion: descripcion.toUpperCase(), credito, dias: credito && Number.isFinite(dias) ? dias : null };
+}
+
+// Detalle de clientes por compania (trae la condicion de pago); se guarda 10 minutos porque son todos los clientes.
+const cacheDetalleClientes = new Map();
+async function condicionPagoDetalle(cfg, nit, solicitar) {
+  const guardado = cacheDetalleClientes.get(cfg.cia);
+  let filas = guardado && guardado.expira > Date.now() ? guardado.filas : null;
+  if (!filas) {
+    const datos = await llamar(cfg, `/clientes-por-cia-detalle?cia=${cfg.cia}`, {}, solicitar);
+    filas = Array.isArray(datos) ? datos : datos.data || [];
+    cacheDetalleClientes.set(cfg.cia, { filas, expira: Date.now() + 10 * 60_000 });
+  }
+  const delNit = filas.filter((fila) => Object.values(fila).some((valor) => String(valor ?? '').trim() === String(nit)));
+  const sucursal001 = delNit.find((fila) => Object.entries(fila).some(([clave, valor]) => /SUC/i.test(clave) && String(valor ?? '').trim() === '001'));
+  return condicionPagoDeFila(sucursal001 || delNit[0]);
+}
+
 // Datos que hoy tiene Siesa del tercero/cliente, para mostrarlos antes de reemplazarlos.
 export async function datosEnSiesa(nit, { env, solicitar } = {}) {
   const cfg = configConsulta(env);
@@ -65,6 +97,7 @@ export async function datosEnSiesa(nit, { env, solicitar } = {}) {
   const limpio = (v) => (v == null ? '' : String(v).trim());
   const departamento = limpio(fila.COD_DEPTO);
   const ciudad = limpio(fila.COD_CIUDAD);
+  const condicionPago = condicionPagoDeFila(fila) || await condicionPagoDetalle(cfg, nit, solicitar).catch(() => null);
   return {
     nombre: limpio(fila.TERCERO),
     sucursal: limpio(fila.SUCURSAL),
@@ -76,6 +109,7 @@ export async function datosEnSiesa(nit, { env, solicitar } = {}) {
     municipioCodigo: /^\d{2}$/.test(departamento) && /^\d{3}$/.test(ciudad) ? `169${departamento}${ciudad}` : '',
     telefono: limpio(fila.CELULAR),
     email: limpio(fila.EMAIL),
+    condicionPago,
   };
 }
 
