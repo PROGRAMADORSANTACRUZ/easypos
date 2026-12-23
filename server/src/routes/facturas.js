@@ -12,6 +12,7 @@ import { crearLineaPropina } from '../facturaLineas.js';
 import { recogidaObligatoriaPendiente, MENSAJE_RECOGIDA_OBLIGATORIA } from './aperturas.js';
 import { contrasenaCoincide } from './usuarios.js';
 import { mejorPromocion, valorBrutoLinea } from '../promocionesMotor.js';
+import { rangoDiasColombia } from '../fechaColombia.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -357,6 +358,9 @@ async function emitirEnFactus(factura) {
 // por defecto (sin query) devuelve solo las facturas electronicas reales del modulo Facturacion.
 router.get('/', wrap(async (req, res) => {
   const soloNoElectronicas = req.query.electronica === 'false';
+  // ?desde=&hasta= (dias de Colombia): el historial trae solo el periodo elegido, no todas las facturas.
+  const createdAt = rangoDiasColombia(req.query.desde, req.query.hasta);
+  const porFecha = createdAt ? [{ createdAt }] : [];
   const include = {
     pedido: { include: { mesa: true, mesera: true, items: { include: { producto: true } } } },
     cliente: true,
@@ -369,7 +373,7 @@ router.get('/', wrap(async (req, res) => {
   };
   if (soloNoElectronicas) {
     const ventas = await prisma.facturaVenta.findMany({
-      where: { estadoDIAN: 'NO_APLICA', AND: [filtroCentrosUsuario(req.usuario)] },
+      where: { estadoDIAN: 'NO_APLICA', AND: [filtroCentrosUsuario(req.usuario), ...porFecha] },
       orderBy: { createdAt: 'desc' },
       include,
     });
@@ -381,6 +385,7 @@ router.get('/', wrap(async (req, res) => {
     where: {
       AND: [
         filtroCentrosUsuario(req.usuario),
+        ...porFecha,
         { OR: [{ estadoDIAN: { not: 'NO_APLICA' } }, { estadoDIAN: null }] },
       ],
     },

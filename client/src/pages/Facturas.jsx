@@ -750,7 +750,7 @@ export default function Facturas({ electronica = true }) {
     try {
       const [abiertos, facs, prods, clis, empresa, ap, ventasCongeladas, formas] = await Promise.all([
         electronica ? api.get('/pedidos?estado=ABIERTO') : api.get('/pedidos?estado=ABIERTO').catch(() => []),
-        api.get(electronica ? '/facturas' : '/facturas?electronica=false'),
+        api.get(urlHistorial()),
         api.get('/productos'),
         electronica ? api.get('/clientes') : api.get('/clientes').catch(() => []),
         api.get('/empresa').catch(() => null),
@@ -813,6 +813,20 @@ export default function Facturas({ electronica = true }) {
     hasta: `${anio}-${String(mes).padStart(2, '0')}-${new Date(anio, mes, 0).getDate()}`,
   });
   const [filtroFecha, setFiltroFecha] = useState(() => ({ desde: hoy, hasta: hoy }));
+  // Solo se piden al servidor las facturas del periodo elegido (antes llegaban todas y la pantalla se demoraba).
+  const urlHistorial = () => {
+    const qs = new URLSearchParams();
+    if (!electronica) qs.set('electronica', 'false');
+    if (filtroFecha.desde) qs.set('desde', filtroFecha.desde);
+    if (filtroFecha.hasta) qs.set('hasta', filtroFecha.hasta);
+    const q = qs.toString();
+    return `/facturas${q ? `?${q}` : ''}`;
+  };
+  const historialInicial = useRef(true);
+  useEffect(() => {
+    if (historialInicial.current) { historialInicial.current = false; return; }
+    api.get(urlHistorial()).then(setFacturas).catch((e) => notify(e.message, 'err'));
+  }, [filtroFecha.desde, filtroFecha.hasta]);
   const aplicarRangoRapido = (valor) => {
     setPeriodoRapido(valor);
     if (valor === 'personalizado') return;
