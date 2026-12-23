@@ -47,6 +47,10 @@ async function entorno(t) {
     movimientoCaja: {
       create: async ({ data }) => { movimientos.push(data); return data; },
       findMany: async () => movimientos,
+      aggregate: async ({ where }) => {
+        const filas = movimientos.filter((m) => m.tipo === where.tipo);
+        return { _sum: { monto: filas.reduce((s, m) => s + m.monto, 0) }, _count: filas.length };
+      },
     },
     cuentaContable: { findUnique: async () => ({ id: 'cuenta-1', activo: true, tipo: 'GASTO' }) },
     formaPago: { findMany: async () => formas },
@@ -142,6 +146,10 @@ test('aperturas y movimientos requieren permiso y usan al usuario autenticado', 
   }, 'caja.crear', { 'x-usuario-id': 'suplantado' });
   assert.equal(movimiento.status, 201);
   assert.equal(movimientos[0].usuarioId, 'usuario-autenticado');
+
+  // La cajera (rol CAJERO, solo abre y cierra caja) tambien registra ingresos y egresos; un mesero no.
+  assert.equal((await solicitar('POST', '/turno-1/movimientos', { tipo: 'INGRESO', monto: 5, motivo: 'Cambio' }, 'caja.abrir,caja.cerrar')).status, 201);
+  assert.equal((await solicitar('POST', '/turno-1/movimientos', { tipo: 'INGRESO', monto: 5, motivo: 'Cambio' }, 'mesas.ver')).status, 403);
 });
 
 test('cuadra medios activos y guarda conteos opcionales con base y movimientos separados', async (t) => {
