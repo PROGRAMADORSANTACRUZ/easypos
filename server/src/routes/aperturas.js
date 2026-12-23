@@ -34,6 +34,13 @@ export function consumirAutorizacionCajon(ticket) {
 
 router.use((req, res, next) => {
   const permisos = req.usuario?.permisos || [];
+  // Ingresos y egresos de caja: los registra quien opera la caja (rol CAJERO o permiso de crear/abrir/cerrar caja).
+  const operaCaja = permisos.some((permiso) => ['caja.crear', 'caja.abrir', 'caja.cerrar'].includes(permiso))
+    || (req.usuario?.roles || []).includes('CAJERO');
+  if (operaCaja && ((req.method === 'POST' && /^\/[^/]+\/movimientos$/.test(req.path))
+    || ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/cuentas-egreso'))) {
+    return next();
+  }
   // La cajera que factura debe poder consultar y registrar la recogida obligatoria.
   if (/^\/[^/]+\/(recogida|recogida\/aviso|recogidas)$/.test(req.path)
     && (permisos.includes('caja.crear') || permisos.some((permiso) => permisosFacturacion.includes(permiso))
