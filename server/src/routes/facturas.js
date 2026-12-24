@@ -147,15 +147,27 @@ function repartirCentavos(total, pesos) {
   });
 }
 
-function repartirCantidad(total, partes, factorConversion = 1) {
-  const factor = Number(factorConversion) > 0 ? Number(factorConversion) : 1;
-  const unidadesBase = Math.round(Number(total) * factor);
-  const basePorParte = Math.floor(unidadesBase / partes);
-  let sobrantes = unidadesBase % partes;
-  return Array.from({ length: partes }, () => {
-    const unidades = basePorParte + (sobrantes-- > 0 ? 1 : 0);
-    return unidades / factor;
+// Cantidad de un producto repartida entre las partes en proporcion a lo que paga cada una (partes iguales: 1 entre 2 = 0,5
+// y 0,5). Antes se repartian unidades enteras y una parte quedaba con cantidad 0 pero con valor, que la DIAN rechaza.
+// Unidades: a centesimas (maximo de decimales que acepta la DIAN); productos por peso: al paso de su unidad (ej. gramos).
+function repartirCantidad(total, pesosReparto, factorConversion = 1) {
+  const factor = Number(factorConversion) > 1 ? Number(factorConversion) : 100;
+  const unidades = Math.round(Number(total) * factor);
+  const pesoTotal = pesosReparto.reduce((suma, peso) => suma + peso, 0) || pesosReparto.length;
+  let asignado = 0;
+  const partes = pesosReparto.map((peso, indice) => {
+    if (indice === pesosReparto.length - 1) return unidades - asignado;
+    const parte = Math.round(unidades * (peso || 0) / pesoTotal);
+    asignado += parte;
+    return parte;
   });
+  // Ninguna parte con valor queda en 0: se le pasa la unidad minima desde la parte mas grande.
+  for (let indice = 0; indice < partes.length; indice += 1) {
+    if (partes[indice] > 0 || unidades <= 0 || !(pesosReparto[indice] > 0)) continue;
+    const mayor = partes.indexOf(Math.max(...partes));
+    if (partes[mayor] > 1) { partes[mayor] -= 1; partes[indice] = 1; }
+  }
+  return partes.map((parte) => parte / factor);
 }
 
 // Costo de la linea: costo unitario del producto (calculado de su receta/kit o asignado a mano) x cantidad.
@@ -210,7 +222,7 @@ export function crearPartesPedido(pedido, { modo, cantidadPartes, asignaciones, 
       const descv = repartirCentavos(linea.descuento, reparto);
       const cantidadesPartes = repartirCantidad(
         linea.item.cantidad,
-        partes.length,
+        reparto,
         linea.item.producto?.unidad?.factorConversion,
       );
       partes.forEach((parte, indice) => {

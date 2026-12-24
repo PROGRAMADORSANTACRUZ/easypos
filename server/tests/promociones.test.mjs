@@ -94,7 +94,7 @@ test('cada linea lleva el costo del producto (receta o asignado) por la cantidad
   assert.equal(linea.costo, 25501.5);
   const pedido = { items: [{ id: 9, productoId: plato.id, precioUnit: 26000, cantidad: 3, producto: plato }] };
   const partes = crearPartesPedido(pedido, { modo: 'IGUALES', cantidadPartes: 2, electronica: false, propina: 0, promociones: [] });
-  assert.deepEqual(partes.map((parte) => parte.lineas[0].costo), [17001, 8500.5]);
+  assert.deepEqual(partes.map((parte) => parte.lineas[0].costo), [12750.75, 12750.75]);
   const sinCosto = calcularLineaPedido({ id: 2, productoId: 'x', precioUnit: 1000, cantidad: 2, producto: { id: 'x', nombre: 'X' } }, true, [], MARTES_1530);
   assert.equal(sinCosto.costo, 0);
 });

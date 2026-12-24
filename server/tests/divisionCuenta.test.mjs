@@ -48,6 +48,15 @@ test('partes iguales con pagos distintos: cada parte se factura por lo que pagó
   assert.equal(partes.reduce((suma, parte) => suma + parte.lineas[0].cantidad, 0), 3);
 });
 
+test('partes iguales: un producto entre varias personas queda en fracciones, ninguna parte en cantidad 0', () => {
+  const unaGaseosa = { items: [{ ...pedido.items[0], cantidad: 1, precioUnit: 6000, producto: { nombre: 'R-SPRITE 400 ML', iva: 8, unidad: { abreviatura: 'U' } } }] };
+  const dos = crearPartesPedido(unaGaseosa, { modo: 'IGUALES', cantidadPartes: 2, electronica: true, propina: 0 });
+  assert.deepEqual(dos.map((parte) => parte.lineas[0].cantidad), [0.5, 0.5]);
+  const tres = crearPartesPedido(unaGaseosa, { modo: 'IGUALES', cantidadPartes: 3, electronica: true, propina: 0 });
+  assert.deepEqual(tres.map((parte) => parte.lineas[0].cantidad), [0.33, 0.33, 0.34]);
+  assert.ok(tres.every((parte) => parte.lineas[0].cantidad > 0));
+});
+
 test('reparte productos por cantidades y conserva el importe total', () => {
   const partes = crearPartesPedido(pedido, {
     modo: 'PRODUCTOS',
