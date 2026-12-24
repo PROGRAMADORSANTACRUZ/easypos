@@ -171,6 +171,11 @@ async function entorno(t, { ocupada = false, reportes = true, cocina = true, mes
         && (!where.motivo || (evento.motivo || '').toLowerCase().includes(where.motivo.contains.toLowerCase()))
       )).toReversed().map((evento) => ({ ...evento, pedido: evento.pedido || (actual?.id === evento.pedidoId ? actual : null) })),
     },
+    factura: {
+      findMany: async ({ where }) => where.pedidoId.in
+        .map((id) => ({ id: `f${id}`, pedidoId: id, prefijo: 'RM1C', numeroFactura: 450, numeroFactus: null, estadoDIAN: 'PENDIENTE' })),
+    },
+    facturaVenta: { findMany: async () => [] },
     solicitudMovimientoMesa00: {
       aggregate: async () => ({ _sum: { cantidad: 0 } }),
       count: async () => 0,
@@ -452,7 +457,9 @@ test('el reporte muestra el estado actual sin modificar el estado historico del 
   pedidos[0].preparacion.listo = true;
   assert.equal((await solicitar('GET', '/reportes/historial-pedidos')).body[0].estado, 'DESPACHADO');
   pedidos[0].estado = 'FACTURADO';
-  assert.equal((await solicitar('GET', '/reportes/historial-pedidos')).body[0].estado, 'FACTURADO');
+  const facturado = (await solicitar('GET', '/reportes/historial-pedidos')).body[0];
+  assert.equal(facturado.estado, 'FACTURADO');
+  assert.deepEqual(facturado.facturas.map((f) => Number(f.numeroFactura)), [450]);
   pedidos[0].estado = 'CANCELADO';
   assert.equal((await solicitar('GET', '/reportes/historial-pedidos')).body[0].estado, 'CANCELADO');
   assert.equal(eventos[0].despues.estado, 'ABIERTO');

@@ -670,10 +670,11 @@ export default function Reportes() {
         };
       case 'historial-pedidos':
         return {
-          columnas: ['Fecha/Hora', 'Pedido', 'Mesa', 'Usuario', 'Nombre', 'Acción', 'Valor prefactura', 'Motivo', 'Detalle', 'Antes', 'Después', 'Estado'],
+          columnas: ['Fecha/Hora', 'Pedido', 'Mesa', 'Factura', 'Usuario', 'Nombre', 'Acción', 'Valor prefactura', 'Motivo', 'Detalle', 'Antes', 'Después', 'Estado'],
           filas: historial.map((evento) => [
             fechaHoraColombia(evento.fecha), String(evento.pedidoId),
             String(evento.despues?.mesaNumero ?? evento.antes?.mesaNumero ?? evento.despues?.mesaId ?? '-'),
+            (evento.facturas || []).map(numeroOficialFactura).join(', '),
             evento.usuarioCuenta, evento.usuarioNombre, ACCIONES_HISTORIAL[evento.accion] || evento.accion,
             valorPrefactura(evento) == null ? '' : money(valorPrefactura(evento)),
             evento.motivo || '', evento.detalle || '', textoEstadoPedido(evento.antes), textoEstadoPedido(evento.despues),
@@ -1180,13 +1181,16 @@ export default function Reportes() {
           : historial.length === 0 ? <p className="empty">Sin eventos para los filtros seleccionados.</p> : (
             <div style={{ overflowX: 'auto' }}>
               <table>
-                <thead><tr><th>Fecha/Hora</th><th>Pedido</th><th>Mesa</th><th>Usuario</th><th>Acción</th><th style={{ textAlign: 'right' }} title="Suma de los productos que tenía el pedido en ese momento">Valor prefactura</th><th>Motivo</th><th>Cambios</th><th title="Estado actual del pedido">Estado</th></tr></thead>
+                <thead><tr><th>Fecha/Hora</th><th>Pedido</th><th>Mesa</th><th>Factura</th><th>Usuario</th><th>Acción</th><th style={{ textAlign: 'right' }} title="Suma de los productos que tenía el pedido en ese momento">Valor prefactura</th><th>Motivo</th><th>Cambios</th><th title="Estado actual del pedido">Estado</th></tr></thead>
                 <tbody>
                   {historial.map((evento) => (
                     <tr key={evento.id}>
                       <td className="mini">{fechaHoraColombia(evento.fecha)}</td>
                       <td>#{evento.pedidoId}</td>
                       <td>{evento.despues?.mesaNumero ?? evento.antes?.mesaNumero ?? evento.despues?.mesaId ?? '-'}</td>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {evento.facturas?.length ? evento.facturas.map((factura) => <div key={factura.id}>{numeroOficialFactura(factura)}</div>) : '-'}
+                      </td>
                       <td><strong>{evento.usuarioNombre}</strong><div className="mini">{evento.usuarioCuenta}</div></td>
                       <td>{ACCIONES_HISTORIAL[evento.accion] || evento.accion}</td>
                       <td style={{ textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{valorPrefactura(evento) == null ? '-' : money(valorPrefactura(evento))}</td>

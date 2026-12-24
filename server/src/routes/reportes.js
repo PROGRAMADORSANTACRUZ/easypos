@@ -833,7 +833,20 @@ router.get('/historial-pedidos', wrap(async (req, res) => {
     }
     return { ...evento, antes, estado: estadoActualPedido(pedido) };
   }));
-  res.json(normalizados);
+  // Factura(s) de cada pedido (una cuenta dividida puede tener varias).
+  const pedidoIds = [...new Set(eventos.map((evento) => evento.pedidoId))];
+  const consulta = {
+    where: { pedidoId: { in: pedidoIds } },
+    select: { id: true, pedidoId: true, prefijo: true, numeroFactura: true, numeroFactus: true, estadoDIAN: true },
+  };
+  const [electronicas, ventas] = pedidoIds.length
+    ? await Promise.all([prisma.factura.findMany(consulta), prisma.facturaVenta.findMany(consulta)])
+    : [[], []];
+  const facturasPorPedido = new Map();
+  for (const factura of [...electronicas, ...ventas].sort((a, b) => Number(a.numeroFactura) - Number(b.numeroFactura))) {
+    facturasPorPedido.set(factura.pedidoId, [...(facturasPorPedido.get(factura.pedidoId) || []), factura]);
+  }
+  res.json(normalizados.map((evento) => ({ ...evento, facturas: facturasPorPedido.get(evento.pedidoId) || [] })));
 }));
 
 export default router;
