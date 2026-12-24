@@ -370,7 +370,7 @@ export default function Cortesias() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {esAdmin && c.estado === 'PENDIENTE' && (
                       <>
-                        <Button size="sm" variant="primary" onClick={() => setDecision({ cortesia: c, aprobar: true, motivo: '' })}>Aprobar</Button>{' '}
+                        <Button size="sm" variant="success" onClick={() => setDecision({ cortesia: c, aprobar: true, motivo: '' })}>Aprobar</Button>{' '}
                         <Button size="sm" variant="danger" onClick={() => setDecision({ cortesia: c, aprobar: false, motivo: '' })}>Desaprobar</Button>{' '}
                       </>
                     )}
@@ -395,7 +395,7 @@ export default function Cortesias() {
           footer={(
             <>
               <Button variant="secondary" onClick={() => setDecision(null)}>Cancelar</Button>
-              <Button variant={decision.aprobar ? 'primary' : 'danger'} loading={procesando} onClick={decidir}>
+              <Button variant={decision.aprobar ? 'success' : 'danger'} loading={procesando} onClick={decidir}>
                 {decision.aprobar ? 'Aprobar' : 'Desaprobar'}
               </Button>
             </>
