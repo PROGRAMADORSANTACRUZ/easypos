@@ -585,6 +585,8 @@ table { width: 100%; border-collapse: collapse; }
 }
 .facturas-historial-scroll table { display: table; overflow: visible; white-space: normal; }
 .facturas-historial-scroll thead { position: sticky; top: 0; z-index: 2; }
+/* En Facturacion el historial (con NIT y cliente) necesita mas ancho que el recibo. */
+@media (min-width: 1025px) { .grid-2.facturas-grid { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); } }
 th, td { text-align: left; padding: 8px var(--sp-3); border-bottom: 1px solid var(--border); font-size: var(--fs-body); }
 th {
   color: var(--muted); font-size: var(--fs-caption); font-weight: 700;

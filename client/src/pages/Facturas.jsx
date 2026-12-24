@@ -35,6 +35,11 @@ function numeroDian(f) {
   if (f?.numeroFactura) return `${f.prefijo || ''}${f.numeroFactura}`;
   return `#${String(f?.id || '').slice(0, 8)}`;
 }
+// Quien vendio: la mesera que tomo el pedido; en factura directa (sin pedido de mesa), el usuario que facturo.
+const vendedorFactura = (f) => f?.pedido?.mesera?.nombre || f?.usuario?.nombre || '';
+const nombreCliente = (f) => String(f?.nombreCliente || f?.cliente?.nombre || f?.pedido?.cliente || 'CONSUMIDOR FINAL').toUpperCase();
+const documentoCliente = (f) => f?.numeroDocumentoCliente || f?.cliente?.numeroDocumento || f?.cliente?.documento || '222222222222';
+
 // Como se muestra en pantalla y en la tirilla: RM1C-145. Si la DIAN la acepto con otro consecutivo, manda el de Factus.
 function numeroVisible(f) {
   if (f?.numeroFactura && !f.notaCredito) return numeroOficialFactura(f);
@@ -377,7 +382,7 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
       <div><b>Motivo:</b> ${esc(String(nc.motivo).toUpperCase())}</div>
     </div>` : ''}
     <div class="info">
-      ${nc ? '' : `<div><b>Vendedor:</b> ${esc((f.pedido?.mesera?.nombre || '').toUpperCase())}</div>`}
+      ${nc ? '' : `<div><b>Vendedor:</b> ${esc(vendedorFactura(f).toUpperCase())}</div>`}
       <div><b>Condición de Pago:</b> ${esc(condPago)}</div>
       <div><b>Cliente:</b> ${esc(nombreCli)}</div>
       <div><b>Nit/C.C.:</b> ${esc(docCli)}</div>
@@ -2086,7 +2091,7 @@ export default function Facturas({ electronica = true }) {
         );
       })()}
 
-      <div className="grid grid-2">
+      <div className="grid grid-2 facturas-grid">
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0 }}>Historial</h3>
@@ -2125,20 +2130,22 @@ export default function Facturas({ electronica = true }) {
           <div className="facturas-historial-scroll">
             <table>
               <thead>
-                <tr><th>N°</th><th>Mesa</th><th>Mesera</th><th>Total</th>{electronica && <th>DIAN</th>}<th>Fecha</th></tr>
+                <tr><th>N°</th><th>Mesa</th><th>Mesera</th><th>NIT / C.C.</th><th>Cliente</th><th>Total</th>{electronica && <th>DIAN</th>}<th>Fecha</th></tr>
               </thead>
               <tbody>
                 {facturasFiltradas.map((f) => (
                   <tr key={f.id} style={{ cursor: 'pointer' }} onClick={() => setSel(f)}>
                     <td>
-                      {numeroVisible(f)}
+                      <span style={{ whiteSpace: 'nowrap' }}>{numeroVisible(f)}</span>
                       {numeroInternoDistinto(f) && <div className="mini" title="Consecutivo interno del POS">POS: {numeroInternoDistinto(f)}</div>}
                       {f.notasCredito?.length > 0 && <span className="badge orange" style={{ marginLeft: 6 }} title="Con nota crédito">NC</span>}
                       {f.notasDebito?.length > 0 && <span className="badge" style={{ marginLeft: 6 }} title="Con nota débito">ND</span>}
                       {f.retenciones?.length > 0 && <span className="badge gray" style={{ marginLeft: 6 }} title="Con retención">RET</span>}
                     </td>
                     <td>{f.pedido?.mesa?.numero ?? <span className="badge orange">Directa</span>}</td>
-                    <td>{f.pedido?.mesera?.nombre ?? (f.pedido?.cliente || '—')}</td>
+                    <td>{vendedorFactura(f) || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{documentoCliente(f)}</td>
+                    <td>{nombreCliente(f)}</td>
                     <td style={{ fontWeight: 700 }}>{money(f.total)}</td>
                     {electronica && <td>
                       {f.estadoDIAN === 'ACEPTADA' && <span className="badge" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>{aceptadaEnPruebas(f) ? 'Aceptada (pruebas)' : 'Aceptada'}</span>}
@@ -2161,7 +2168,7 @@ export default function Facturas({ electronica = true }) {
                     <td className="mini">{new Date(f.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</td>
                   </tr>
                 ))}
-                {facturasFiltradas.length === 0 && <tr><td colSpan={electronica ? 6 : 5} className="empty">No hay facturas en el rango seleccionado.</td></tr>}
+                {facturasFiltradas.length === 0 && <tr><td colSpan={electronica ? 8 : 7} className="empty">No hay facturas en el rango seleccionado.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -2184,10 +2191,10 @@ export default function Facturas({ electronica = true }) {
                 <div className="mini">Factura {numeroVisible(sel)} · {fecha(sel.createdAt)}</div>
                 <div className="mini">
                   {sel.pedido?.mesa?.numero != null
-                    ? `Mesa ${sel.pedido.mesa.numero} · Mesera ${sel.pedido?.mesera?.nombre}`
-                    : 'Venta directa'} · {sel.metodoPago}
+                    ? `Mesa ${sel.pedido.mesa.numero} · Mesera ${vendedorFactura(sel)}`
+                    : `Venta directa${vendedorFactura(sel) ? ` · ${vendedorFactura(sel)}` : ''}`} · {sel.metodoPago}
                 </div>
-                <div className="mini">Cliente: {sel.pedido?.cliente || 'Consumidor Final'}</div>
+                <div className="mini">Cliente: {nombreCliente(sel)} · {documentoCliente(sel)}</div>
                 {sel.cliente?.email && <div className="mini">Correo: {sel.cliente.email}</div>}
               </div>
               {electronica && <div style={{ marginBottom: 12, textAlign: 'center' }}>
