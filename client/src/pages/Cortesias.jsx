@@ -111,7 +111,8 @@ async function imprimirCortesiaAsync(cortesia, reimpresion = false, abierta = nu
     ${cortesia.estado === 'PENDIENTE' ? '<div class="nota">*** PENDIENTE DE APROBACIÓN ***</div>' : ''}
     ${cortesia.estado === 'RECHAZADA' ? '<div class="nota">*** DESAPROBADA ***</div>' : ''}
     <div class="meta">
-      <div><b>Cliente:</b> ${esc(cortesia.cliente?.nombre || 'N/A')}</div>
+      <div><b>Cliente:</b> ${esc(cortesia.cliente?.nombre || 'CONSUMIDOR FINAL')}</div>
+      ${cortesia.cliente?.numeroDocumento || cortesia.cliente?.documento ? `<div><b>Nit/C.C.:</b> ${esc(cortesia.cliente.numeroDocumento || cortesia.cliente.documento)}</div>` : ''}
       ${cortesia.registradoPor ? `<div><b>Registró:</b> ${esc(cortesia.registradoPor)}</div>` : ''}
       ${cortesia.motivo ? `<div><b>Motivo:</b> ${esc(cortesia.motivo)}</div>` : ''}
       <div><b>Fecha:</b> ${fecha}</div>

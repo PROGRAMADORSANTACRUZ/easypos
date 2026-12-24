@@ -22,6 +22,7 @@ async function entorno(t) {
       findUnique: async () => pedido,
       updateMany: async ({ data }) => { if (pedido.estado !== 'ABIERTO') return { count: 0 }; Object.assign(pedido, data); return { count: 1 }; },
     },
+    cliente: { findUnique: async ({ where }) => (where.id === 'cli-1' ? { id: 'cli-1', nombre: 'CRISTIAN SERRANO' } : null) },
     pedidoEvento: { create: async ({ data }) => { eventos.push(data); return data; } },
     solicitudMovimientoMesa00: { count: async () => 0 },
     mesa: { update: async ({ data }) => Object.assign(mesa, data) },
@@ -70,9 +71,10 @@ test('cortesia desde el cobro: cierra la cuenta, libera la mesa y queda pendient
   const datos = { pedidoId: 7, companiaCodigo: '004', centroOperacionCodigo: '420' };
   assert.equal((await post('/desde-pedido', datos)).status, 400); // sin motivo
 
-  const creada = await post('/desde-pedido', { ...datos, motivo: 'Almuerzo del gerente' });
+  const creada = await post('/desde-pedido', { ...datos, motivo: 'Almuerzo del gerente', clienteId: 'cli-1' });
   assert.equal(creada.status, 201, creada.body.error);
   assert.deepEqual([creada.body.estado, creada.body.subtotal, creada.body.registradoPor], ['PENDIENTE', 36000, 'Anyely']);
+  assert.deepEqual([creada.body.clienteId, pedido.clienteId, pedido.cliente], ['cli-1', 'cli-1', 'CRISTIAN SERRANO']);
   assert.deepEqual([pedido.estado, mesa.estado, eventos[0].accion, eventos[0].motivo], ['CORTESIA', 'LIBRE', 'CORTESIA', 'Almuerzo del gerente']);
 
   assert.equal((await post('/c1/decidir', { aprobar: true })).status, 403); // la cajera no aprueba

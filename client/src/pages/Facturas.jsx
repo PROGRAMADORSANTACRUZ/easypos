@@ -711,12 +711,12 @@ export default function Facturas({ electronica = true }) {
   // Cortesia desde el cobro: { pedido, motivo }. Queda pendiente de aprobacion del administrador.
   const [cortesiaPedido, setCortesiaPedido] = useState(null);
   const registrarCortesia = async () => {
-    const { pedido, motivo } = cortesiaPedido;
+    const { pedido, motivo, clienteId } = cortesiaPedido;
     if (!motivo.trim()) return notify('Escribe el motivo de la cortesía', 'err');
     const ventana = abrirVentanaVacia(); // antes del await, para que el navegador no bloquee la impresion
     setProcesando(pedido.id);
     try {
-      const creada = await api.post('/cortesias/desde-pedido', { pedidoId: pedido.id, motivo: motivo.trim(), ...contextoDocumento });
+      const creada = await api.post('/cortesias/desde-pedido', { pedidoId: pedido.id, motivo: motivo.trim(), clienteId, ...contextoDocumento });
       imprimirCortesia(creada, { ventana });
       notify(`Cortesía ${creada.numero} registrada: queda pendiente de aprobación del administrador`);
       setCortesiaPedido(null);
@@ -1889,7 +1889,12 @@ export default function Facturas({ electronica = true }) {
                     type="button"
                     className="btn"
                     style={{ width: '100%', marginTop: 14 }}
-                    onClick={() => setCortesiaPedido({ pedido: p, motivo: '' })}
+                    onClick={() => {
+                      // La cortesia sale a nombre del cliente elegido en el cobro.
+                      const clienteId = (clientesSel[p.id] ?? idDefault) || null;
+                      const elegido = clientes.find((x) => String(x.id) === String(clienteId));
+                      setCortesiaPedido({ pedido: p, motivo: '', clienteId, clienteNombre: (elegido?.nombre || 'CONSUMIDOR FINAL').toUpperCase() });
+                    }}
                   >
                     🎁 Cortesía
                   </button>
@@ -2400,7 +2405,7 @@ export default function Facturas({ electronica = true }) {
       {cortesiaPedido && (
         <Modal
           title={`Cortesía · ${cortesiaPedido.pedido.mesa ? `Mesa ${cortesiaPedido.pedido.mesa.numero}` : `Pedido #${cortesiaPedido.pedido.id}`}`}
-          subtitle="La cuenta se cierra sin cobro ni factura, la mesa queda libre y un administrador debe aprobarla."
+          subtitle={`A nombre de ${cortesiaPedido.clienteNombre}. La cuenta se cierra sin cobro ni factura, la mesa queda libre y un administrador debe aprobarla.`}
           onClose={() => setCortesiaPedido(null)}
           size="sm"
           footer={(

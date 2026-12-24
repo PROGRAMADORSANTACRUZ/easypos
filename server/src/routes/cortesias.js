@@ -155,11 +155,18 @@ router.post('/desde-pedido', wrap(async (req, res) => {
   if (!pedido.items.length) return res.status(400).json({ error: 'El pedido no tiene productos' });
   const requeridos = calcularInsumosRequeridos(itemsDeInventarioNormal(pedido.items), pedido.items.map((item) => item.producto));
   const subtotal = redondear(pedido.items.reduce((suma, item) => suma + item.precioUnit * item.cantidad, 0));
+  // A nombre del cliente elegido en el cobro (si no llega, el que tenga el pedido).
+  const clienteId = req.body?.clienteId ? String(req.body.clienteId) : pedido.clienteId;
+  const cliente = clienteId ? await prisma.cliente.findUnique({ where: { id: clienteId } }) : null;
+  if (req.body?.clienteId && !cliente) return res.status(404).json({ error: 'Cliente no encontrado' });
 
   const cortesia = await prisma.$transaction(async (tx) => {
     await validarSinSolicitudesMesa00Pendientes(tx, id);
     return conEventoPedido(tx, req, id, 'CORTESIA', async () => {
-      const cerrado = await tx.pedido.updateMany({ where: { id, estado: 'ABIERTO' }, data: { estado: 'CORTESIA' } });
+      const cerrado = await tx.pedido.updateMany({
+        where: { id, estado: 'ABIERTO' },
+        data: { estado: 'CORTESIA', ...(cliente && { clienteId: cliente.id, cliente: cliente.nombre }) },
+      });
       if (!cerrado.count) throw Object.assign(new Error('El pedido ya fue cerrado'), { status: 409 });
       const { consecutivo, numero } = await siguienteConsecutivo(tx, companiaCodigo, centroOperacionCodigo);
       if (!pedido.inventarioDescontado) {
@@ -172,7 +179,7 @@ router.post('/desde-pedido', wrap(async (req, res) => {
         data: {
           consecutivo,
           numero,
-          clienteId: pedido.clienteId || null,
+          clienteId: cliente?.id || null,
           motivo,
           subtotal,
           usuarioId: req.usuario?.id || null,
