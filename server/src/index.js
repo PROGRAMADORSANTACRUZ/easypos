@@ -180,7 +180,11 @@ app.use('/api/pedidos', requireAuth, permisoAccesoPedidos, pedidosRouter);
 app.use('/api/mesa00', requireAuth, mesa00Router);
 app.use('/api/ventas-congeladas', requireAuth, ventasCongeladasRouter);
 app.use('/api/facturas', requireAuth, permisoSegunFactura, facturasRouter);
-app.use('/api/cortesias', requireAuth, permisoModuloFacturacion('cortesias'), cortesiasRouter);
+// La cajera registra una cortesia desde el cobro con su permiso de facturar (queda pendiente de aprobacion).
+const permisoCortesias = (req, res, next) => permisoModuloFacturacion(
+  req.method === 'POST' && req.path === '/desde-pedido' ? 'facturas' : 'cortesias',
+)(req, res, next);
+app.use('/api/cortesias', requireAuth, permisoCortesias, cortesiasRouter);
 app.use('/api/usuarios', usuariosRouter);
 app.use('/api/reportes', requireAuth, permisoPorMetodo('reportes'), reportesRouter);
 app.use('/api/dashboard', requireAuth, permisoPorMetodo('dashboard'), dashboardRouter);

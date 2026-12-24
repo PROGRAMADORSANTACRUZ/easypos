@@ -4,11 +4,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { api, money } from '../api.js';
 import { soloDigitos } from '../documento.js';
 import ClienteFormModal from '../components/ClienteFormModal.jsx';
+import { imprimirCortesia } from './Cortesias.jsx';
 import { htmlAPdfBase64 } from '../pdfRecibo.js';
 import { categoriasOrdenadas } from '../categoriasMenu.js';
 import { agotado, etiquetaStock } from '../stockVenta.js';
 import { Icon } from '../icons.jsx';
-import { Logo, overlayCierre } from '../components/ui/index.jsx';
+import { Logo, overlayCierre, Modal, Button } from '../components/ui/index.jsx';
 import { useAuth, useToast } from '../App.jsx';
 import CierreCajaModal from '../components/CierreCajaModal.jsx';
 import CorregirPagosModal from '../components/CorregirPagosModal.jsx';
@@ -707,6 +708,27 @@ export default function Facturas({ electronica = true }) {
   const [propinas, setPropinas] = useState({}); // propina por pedidoId (undefined = sugerir 10%)
   const [propinaOn, setPropinaOn] = useState({}); // ¿se cobra propina? por pedidoId (undefined = sí)
   const [cobrando, setCobrando] = useState(null); // pedido en proceso de cobro (abre el modal POS)
+  // Cortesia desde el cobro: { pedido, motivo }. Queda pendiente de aprobacion del administrador.
+  const [cortesiaPedido, setCortesiaPedido] = useState(null);
+  const registrarCortesia = async () => {
+    const { pedido, motivo } = cortesiaPedido;
+    if (!motivo.trim()) return notify('Escribe el motivo de la cortesía', 'err');
+    const ventana = abrirVentanaVacia(); // antes del await, para que el navegador no bloquee la impresion
+    setProcesando(pedido.id);
+    try {
+      const creada = await api.post('/cortesias/desde-pedido', { pedidoId: pedido.id, motivo: motivo.trim(), ...contextoDocumento });
+      imprimirCortesia(creada, { ventana });
+      notify(`Cortesía ${creada.numero} registrada: queda pendiente de aprobación del administrador`);
+      setCortesiaPedido(null);
+      setCobrando(null);
+      await cargar();
+    } catch (e) {
+      ventana?.close?.();
+      notify(e.message, 'err');
+    } finally {
+      setProcesando(null);
+    }
+  };
   const [sel, setSel] = useState(null);
   const [devolucionesSel, setDevolucionesSel] = useState([]);
   useEffect(() => {
@@ -1863,6 +1885,14 @@ export default function Facturas({ electronica = true }) {
                   {impuesto > 0 && <div className="total-line"><span>IVA</span><span>{money(impuesto)}</span></div>}
                   {propP > 0 && <div className="total-line"><span>Propina</span><span>{money(propP)}</span></div>}
                   <div className="total-line grand"><span>Total a pagar</span><span>{money(totalPagarP)}</span></div>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: '100%', marginTop: 14 }}
+                    onClick={() => setCortesiaPedido({ pedido: p, motivo: '' })}
+                  >
+                    🎁 Cortesía
+                  </button>
                 </div>
 
                 {/* Panel de pago POS */}
@@ -2366,6 +2396,27 @@ export default function Facturas({ electronica = true }) {
           )}
         </div>
       </div>
+
+      {cortesiaPedido && (
+        <Modal
+          title={`Cortesía · ${cortesiaPedido.pedido.mesa ? `Mesa ${cortesiaPedido.pedido.mesa.numero}` : `Pedido #${cortesiaPedido.pedido.id}`}`}
+          subtitle="La cuenta se cierra sin cobro ni factura, la mesa queda libre y un administrador debe aprobarla."
+          onClose={() => setCortesiaPedido(null)}
+          size="sm"
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setCortesiaPedido(null)}>Cancelar</Button>
+              <Button variant="primary" loading={procesando === cortesiaPedido.pedido.id} onClick={registrarCortesia}>Registrar cortesía</Button>
+            </>
+          )}
+        >
+          <div className="field">
+            <label htmlFor="cortesia-motivo">Motivo *</label>
+            <textarea id="cortesia-motivo" rows={3} maxLength={200} autoFocus value={cortesiaPedido.motivo}
+              onChange={(e) => setCortesiaPedido({ ...cortesiaPedido, motivo: e.target.value })} placeholder="Ej: almuerzo del gerente" />
+          </div>
+        </Modal>
+      )}
 
       {corrigiendoPagos && (
         <CorregirPagosModal

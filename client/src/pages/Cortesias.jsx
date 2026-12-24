@@ -8,6 +8,7 @@ import { tipoDocumentoListo } from '../tipoDocumentoListo.js';
 
 const puede = (user, codigo) => (user?.permisos || []).includes(codigo);
 const CENTROS_VACIOS = [];
+const ESTADOS = { PENDIENTE: ['orange', 'Pendiente'], APROBADA: ['green', 'Aprobada'], RECHAZADA: ['red', 'Desaprobada'] };
 
 // Selector de cliente con búsqueda (evita listar cientos de clientes en un <select>).
 function ClienteBuscador({ clientes, value, onChange }) {
@@ -72,12 +73,13 @@ function ClienteBuscador({ clientes, value, onChange }) {
 const esc = (s) => String(s ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
 
 // Imprime un comprobante de cortesia en formato ticket (documento interno, no es factura).
-function imprimirCortesia(cortesia, { reimpresion = false } = {}) {
-  imprimirCortesiaAsync(cortesia, reimpresion);
+// `ventana` se pasa cuando hay una llamada al servidor antes (si no, el navegador bloquea el popup).
+export function imprimirCortesia(cortesia, { reimpresion = false, ventana } = {}) {
+  imprimirCortesiaAsync(cortesia, reimpresion, ventana);
 }
-async function imprimirCortesiaAsync(cortesia, reimpresion = false) {
+async function imprimirCortesiaAsync(cortesia, reimpresion = false, abierta = null) {
   if (!cortesia) return;
-  const ventana = abrirVentanaVacia(); // debe abrirse ya (sincrono) para que el navegador no bloquee el popup
+  const ventana = abierta || abrirVentanaVacia(); // debe abrirse ya (sincrono) para que el navegador no bloquee el popup
   const fecha = new Date(cortesia.createdAt || Date.now()).toLocaleString('es-CO');
   const filas = (cortesia.detalle || [])
     .map((d) => {
@@ -106,8 +108,11 @@ async function imprimirCortesiaAsync(cortesia, reimpresion = false) {
   </style></head><body>
     <div class="titulo">Cortesía<br>${esc(cortesia.numero)}</div>
     ${reimpresion ? '<div class="nota">*** REIMPRESIÓN ***</div>' : ''}
+    ${cortesia.estado === 'PENDIENTE' ? '<div class="nota">*** PENDIENTE DE APROBACIÓN ***</div>' : ''}
+    ${cortesia.estado === 'RECHAZADA' ? '<div class="nota">*** DESAPROBADA ***</div>' : ''}
     <div class="meta">
       <div><b>Cliente:</b> ${esc(cortesia.cliente?.nombre || 'N/A')}</div>
+      ${cortesia.registradoPor ? `<div><b>Registró:</b> ${esc(cortesia.registradoPor)}</div>` : ''}
       ${cortesia.motivo ? `<div><b>Motivo:</b> ${esc(cortesia.motivo)}</div>` : ''}
       <div><b>Fecha:</b> ${fecha}</div>
     </div>
@@ -191,6 +196,24 @@ export default function Cortesias() {
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
+  // Aprobacion de cortesias pendientes: { cortesia, aprobar, motivo }
+  const esAdmin = (user?.roles || []).includes('ADMIN');
+  const [decision, setDecision] = useState(null);
+  const decidir = async () => {
+    const { cortesia, aprobar, motivo: razon } = decision;
+    if (!aprobar && !razon.trim()) return notify('Escribe el motivo de la desaprobación', 'err');
+    setProcesando(true);
+    try {
+      await api.post(`/cortesias/${cortesia.id}/decidir`, { aprobar, motivo: razon.trim() });
+      notify(`Cortesía ${cortesia.numero} ${aprobar ? 'aprobada' : 'desaprobada'}`);
+      setDecision(null);
+      await cargar();
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setProcesando(false);
+    }
+  };
 
   // Formulario
   const [carrito, setCarrito] = useState([]); // [{ producto, cantidad }]
@@ -326,27 +349,63 @@ export default function Cortesias() {
         ) : (
           <table>
             <thead>
-              <tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Motivo</th><th style={{ textAlign: 'right' }}>Valor</th><th></th></tr>
+              <tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Motivo</th><th>Registró</th><th style={{ textAlign: 'right' }}>Valor</th><th>Estado</th><th></th></tr>
             </thead>
             <tbody>
-              {cortesias.map((c) => (
+              {[...cortesias].sort((a, b) => (b.estado === 'PENDIENTE') - (a.estado === 'PENDIENTE')).map((c) => {
+                const [color, texto] = ESTADOS[c.estado] || ESTADOS.APROBADA;
+                return (
                 <tr key={c.id}>
                   <td style={{ fontWeight: 600 }}>{c.numero}</td>
                   <td className="mini">{new Date(c.createdAt).toLocaleString('es-CO')}</td>
                   <td>{c.cliente?.nombre || '—'}</td>
                   <td className="mini">{c.motivo || '—'}</td>
+                  <td className="mini">{c.registradoPor || '—'}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600 }}>{money(c.subtotal)}</td>
+                  <td>
+                    <span className={`badge ${color}`}>{texto}</span>
+                    {c.decididoPor && <div className="mini">{c.decididoPor}{c.motivoDecision ? `: ${c.motivoDecision}` : ''}</div>}
+                  </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {esAdmin && c.estado === 'PENDIENTE' && (
+                      <>
+                        <Button size="sm" variant="primary" onClick={() => setDecision({ cortesia: c, aprobar: true, motivo: '' })}>Aprobar</Button>{' '}
+                        <Button size="sm" variant="danger" onClick={() => setDecision({ cortesia: c, aprobar: false, motivo: '' })}>Desaprobar</Button>{' '}
+                      </>
+                    )}
                     <button type="button" className="btn btn-sm" onClick={() => imprimirCortesia(c, { reimpresion: true })}>
                       <Icon name="receipt" size={14} /> Reimprimir
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
       </div>
+
+      {decision && (
+        <Modal
+          title={`${decision.aprobar ? 'Aprobar' : 'Desaprobar'} cortesía ${decision.cortesia.numero}`}
+          subtitle={`${money(decision.cortesia.subtotal)} · Motivo: ${decision.cortesia.motivo || '—'}`}
+          onClose={() => setDecision(null)}
+          size="sm"
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setDecision(null)}>Cancelar</Button>
+              <Button variant={decision.aprobar ? 'primary' : 'danger'} loading={procesando} onClick={decidir}>
+                {decision.aprobar ? 'Aprobar' : 'Desaprobar'}
+              </Button>
+            </>
+          )}
+        >
+          <div className="field">
+            <label htmlFor="cortesia-decision">{decision.aprobar ? 'Observación (opcional)' : 'Motivo de la desaprobación *'}</label>
+            <textarea id="cortesia-decision" rows={3} maxLength={250} value={decision.motivo} onChange={(e) => setDecision({ ...decision, motivo: e.target.value })} />
+          </div>
+        </Modal>
+      )}
 
       {modalAbierto && (
         <Modal

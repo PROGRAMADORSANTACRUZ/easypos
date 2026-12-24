@@ -1,0 +1,16 @@
+-- Cortesias registradas desde el cobro: quedan PENDIENTES hasta que un ADMIN las apruebe o desapruebe.
+-- Las cortesias anteriores quedan APROBADAS.
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "Estado" VARCHAR(12) NOT NULL DEFAULT 'APROBADA';
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "PedidoId" INTEGER;
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "RegistradoPor" VARCHAR(100);
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "DecididoPor" VARCHAR(100);
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "FechaDecision" TIMESTAMP(3);
+ALTER TABLE "Cortesias" ADD COLUMN IF NOT EXISTS "MotivoDecision" VARCHAR(250);
+
+ALTER TABLE "HistorialPedidos" DROP CONSTRAINT IF EXISTS "HistorialPedidos_accion_check";
+ALTER TABLE "HistorialPedidos" ADD CONSTRAINT "HistorialPedidos_accion_check" CHECK ("accion" IN (
+  'CREAR', 'AGREGAR_PRODUCTO', 'CAMBIAR_CANTIDAD', 'QUITAR_PRODUCTO',
+  'OBSERVACIONES', 'REENVIAR', 'CAMBIAR_MESA', 'CANCELAR', 'PLATO_LISTO',
+  'PLATO_ITEM_LISTO', 'ENTREGAR', 'SOLICITAR_MESA00', 'APROBAR_MESA00',
+  'RECHAZAR_MESA00', 'TOMAR_MESA00', 'CORTESIA'
+));

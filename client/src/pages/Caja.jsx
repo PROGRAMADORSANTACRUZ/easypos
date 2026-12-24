@@ -10,6 +10,7 @@ import { abrirVentanaVacia, escribirEImprimir, estiloPagina, formatoDe } from '.
 import CruceCierreModal from '../components/CruceCierreModal.jsx';
 import { RecogidaCaja, IndicadorRecogida, useRecogidaCaja } from '../components/RecogidaParcialModal.jsx';
 import { PageHeader, Modal, Button, EmptyState, LoadingState } from '../components/ui/index.jsx';
+import { diaColombia } from '../fechaComercial.js';
 
 const puede = (user, codigo) => (user?.permisos || []).includes(codigo);
 
@@ -26,6 +27,8 @@ export default function Caja() {
   const [aperturas, setAperturas] = useState([]);
   const [cuentasContables, setCuentasContables] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [periodoTurnos, setPeriodoTurnos] = useState('todas');
+  const [fechasTurnos, setFechasTurnos] = useState({ desde: '', hasta: '' });
 
   const [valorInicial, setValorInicial] = useState('');
   const [abrirModal, setAbrirModal] = useState(false);
@@ -204,6 +207,21 @@ export default function Caja() {
   };
   const fmt = (f) => (f ? new Date(f).toLocaleString() : '—');
   const turnoAbierto = aperturas.find((a) => a.estado === 'ABIERTA') || null;
+  // Filtro por fecha de apertura (dia de Colombia) del historial de turnos.
+  const turnosFiltrados = aperturas.filter((a) => {
+    const dia = diaColombia(a.fechaApertura);
+    return (!fechasTurnos.desde || dia >= fechasTurnos.desde) && (!fechasTurnos.hasta || dia <= fechasTurnos.hasta);
+  });
+  const aplicarPeriodoTurnos = (valor) => {
+    setPeriodoTurnos(valor);
+    const hoy = diaColombia(new Date());
+    const hace = (dias) => diaColombia(new Date(Date.now() - dias * 86400000));
+    if (valor === 'todas') setFechasTurnos({ desde: '', hasta: '' });
+    else if (valor === 'hoy') setFechasTurnos({ desde: hoy, hasta: hoy });
+    else if (valor === 'ayer') setFechasTurnos({ desde: hace(1), hasta: hace(1) });
+    else if (valor === '7') setFechasTurnos({ desde: hace(6), hasta: hoy });
+    else if (valor === 'mes') setFechasTurnos({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy });
+  };
 
   const recogida = useRecogidaCaja(turnoAbierto?.id);
   const abrirRecogida = () => recogida.abrirManual().catch((err) => notify(err.message, 'err'));
@@ -310,9 +328,32 @@ export default function Caja() {
       )}
 
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Historial de turnos</h3>
-        {aperturas.length === 0 ? (
-          <EmptyState icon="caja" title="Sin turnos" description="Aún no se ha abierto ningún turno de caja." />
+        <div className="row between" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>Historial de turnos</h3>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="turnos-periodo">Periodo</label>
+              <select id="turnos-periodo" value={periodoTurnos} onChange={(e) => aplicarPeriodoTurnos(e.target.value)}>
+                <option value="todas">Todos</option>
+                <option value="hoy">Hoy</option>
+                <option value="ayer">Ayer</option>
+                <option value="7">Últimos 7 días</option>
+                <option value="mes">Este mes</option>
+                <option value="personalizado">Personalizado</option>
+              </select>
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="turnos-desde">Fecha inicial</label>
+              <input id="turnos-desde" type="date" value={fechasTurnos.desde} onChange={(e) => { setPeriodoTurnos('personalizado'); setFechasTurnos((f) => ({ ...f, desde: e.target.value })); }} />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="turnos-hasta">Fecha final</label>
+              <input id="turnos-hasta" type="date" value={fechasTurnos.hasta} onChange={(e) => { setPeriodoTurnos('personalizado'); setFechasTurnos((f) => ({ ...f, hasta: e.target.value })); }} />
+            </div>
+          </div>
+        </div>
+        {turnosFiltrados.length === 0 ? (
+          <EmptyState icon="caja" title="Sin turnos" description={aperturas.length ? 'No hay turnos en las fechas seleccionadas.' : 'Aún no se ha abierto ningún turno de caja.'} />
         ) : (
           <table>
             <thead>
@@ -323,7 +364,7 @@ export default function Caja() {
               </tr>
             </thead>
             <tbody>
-              {aperturas.map((ap) => (
+              {turnosFiltrados.map((ap) => (
                 <Fragment key={ap.id}>
                 <tr>
                   <td>{ap.usuario?.usuario || '—'}</td>

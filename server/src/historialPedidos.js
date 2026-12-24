@@ -3,6 +3,7 @@ import { inicioDiaColombia, finDiaColombia } from './fechaColombia.js';
 export function estadoActualPedido(pedido) {
   if (pedido?.estado === 'CANCELADO') return 'CANCELADO';
   if (pedido?.estado === 'FACTURADO') return 'FACTURADO';
+  if (pedido?.estado === 'CORTESIA') return 'CORTESIA';
   if (pedido?.preparacion?.listo) return 'DESPACHADO';
   return pedido?.preparacion ? 'EN_COCINA' : 'PENDIENTE';
 }
@@ -95,7 +96,7 @@ export async function registrarEventoPedido(tx, req, pedidoId, accion, antes = n
       usuarioCuenta: actor.usuario,
       usuarioNombre: actor.nombre,
       accion,
-      motivo: accion === 'CANCELAR' ? validarMotivoCancelacion(motivo) : null,
+      motivo: ['CANCELAR', 'CORTESIA'].includes(accion) ? validarMotivoCancelacion(motivo) : null,
       detalle: detalle || null,
       ...(antes && { antes }),
       despues,

@@ -18,11 +18,11 @@ const ACCIONES_HISTORIAL = {
   CREAR: 'Pedido creado', AGREGAR_PRODUCTO: 'Producto agregado', CAMBIAR_CANTIDAD: 'Cantidad modificada',
   QUITAR_PRODUCTO: 'Producto retirado', OBSERVACIONES: 'Observaciones modificadas', REENVIAR: 'Pedido reenviado',
   CAMBIAR_MESA: 'Cambio de mesa', CANCELAR: 'Pedido cancelado',
-  PLATO_LISTO: 'Plato listo en cocina', ENTREGAR: 'Entregado en mesa',
+  PLATO_LISTO: 'Plato listo en cocina', ENTREGAR: 'Entregado en mesa', CORTESIA: 'Cortesía registrada',
 };
 
 const ESTADOS_HISTORIAL = {
-  DESPACHADO: 'Despachado', FACTURADO: 'Facturado', CANCELADO: 'Cancelado',
+  DESPACHADO: 'Despachado', FACTURADO: 'Facturado', CANCELADO: 'Cancelado', CORTESIA: 'Cortesía',
   EN_COCINA: 'En cocina', PENDIENTE: 'Pendiente',
 };
 
@@ -1203,7 +1203,7 @@ export default function Reportes() {
                           <h4>Después</h4><EstadoHistorialPedido estado={evento.despues} />
                         </details>
                       </td>
-                      <td><span className={`badge ${evento.estado === 'CANCELADO' ? 'red' : evento.estado === 'FACTURADO' ? 'green' : evento.estado === 'DESPACHADO' ? 'blue' : 'orange'}`}>
+                      <td><span className={`badge ${evento.estado === 'CANCELADO' ? 'red' : evento.estado === 'FACTURADO' ? 'green' : evento.estado === 'DESPACHADO' || evento.estado === 'CORTESIA' ? 'blue' : 'orange'}`}>
                         {ESTADOS_HISTORIAL[evento.estado] || 'Pendiente'}
                       </span></td>
                     </tr>

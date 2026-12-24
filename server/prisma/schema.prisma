@@ -1012,6 +1012,13 @@ model Cortesia {
   observaciones String?           @map("Observaciones")
   subtotal      Float             @default(0) @map("Subtotal") // valor comercial de referencia (no se cobra)
   usuarioId     String?           @db.Uuid @map("UsuarioId")
+  // PENDIENTE hasta que un ADMIN la apruebe (APROBADA) o desapruebe (RECHAZADA, con motivo)
+  estado        String            @default("APROBADA") @db.VarChar(12) @map("Estado")
+  pedidoId      Int?              @map("PedidoId")
+  registradoPor String?           @db.VarChar(100) @map("RegistradoPor")
+  decididoPor   String?           @db.VarChar(100) @map("DecididoPor")
+  fechaDecision DateTime?         @map("FechaDecision")
+  motivoDecision String?          @db.VarChar(250) @map("MotivoDecision")
   detalle       CortesiaDetalle[]
   createdAt     DateTime          @default(now()) @map("Fecha")
 
