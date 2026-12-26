@@ -236,7 +236,7 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title="Dashboard"
-        subtitle="Resumen de ventas del restaurante."
+        subtitle="Ventas reales: sin propina y restando las devoluciones."
         actions={(
           <div className="row" style={{ gap: 8 }}>
             {puedeEditar && <Button variant="secondary" size="sm" icon="edit" onClick={abrirObjetivos}>Objetivos</Button>}
@@ -253,6 +253,13 @@ export default function Dashboard() {
               <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--primary)', overflowWrap: 'anywhere' }}>{money(indicador.valor)}</div>
               <div className="mini">{indicador.label}</div>
               <div className="mini">Objetivo: {indicador.objetivo == null ? 'sin definir' : money(indicador.objetivo)}</div>
+              {indicador.id === 'hoy' && datos.detalleHoy && (
+                <>
+                  <div className="mini">Mesas: {money(datos.detalleHoy.mesas)}</div>
+                  <div className="mini">Directa/domicilios: {money(datos.detalleHoy.sinMesa)}</div>
+                  {datos.detalleHoy.devoluciones > 0 && <div className="mini">Devoluciones: −{money(datos.detalleHoy.devoluciones)}</div>}
+                </>
+              )}
             </div>
           </div>
         ))}

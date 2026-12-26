@@ -21,17 +21,24 @@ export function sumarDias(dia, dias) {
 }
 
 // Calcula los indicadores y series del dashboard a partir de datos ya consultados.
-export function calcularDashboard({ ahora, horas, ventas, pedidos, compras, egresosCaja, objetivos }) {
+export function calcularDashboard({ ahora, horas, ventas, devoluciones = [], pedidos, compras, egresosCaja, objetivos }) {
   const hoy = diaColombia(ahora);
   const desde7 = sumarDias(hoy, -6);
   const desde30 = sumarDias(hoy, -29);
   const inicioAnio = `${hoy.slice(0, 4)}-01-01`;
 
-  const totalDesde = (dia) => redondear(ventas
-    .filter((venta) => diaColombia(venta.fecha) >= dia)
-    .reduce((suma, venta) => suma + (venta.total || 0), 0));
+  // Venta real: lo facturado menos lo devuelto, cada devolucion en el dia en que se hizo.
+  const netas = [...ventas, ...devoluciones.map((d) => ({ fecha: d.fecha, total: -(d.total || 0) }))];
+  const sumar = (lista) => redondear(lista.reduce((suma, registro) => suma + (registro.total || 0), 0));
+  const totalDesde = (dia) => sumar(netas.filter((venta) => diaColombia(venta.fecha) >= dia));
+  const deHoy = (lista) => lista.filter((registro) => diaColombia(registro.fecha) === hoy);
+  const detalleHoy = {
+    mesas: sumar(deHoy(ventas).filter((venta) => venta.enMesa)),
+    sinMesa: sumar(deHoy(ventas).filter((venta) => !venta.enMesa)),
+    devoluciones: sumar(deHoy(devoluciones)),
+  };
   const indicadores = [
-    { id: 'hoy', label: 'Facturado hoy', valor: totalDesde(hoy), objetivo: objetivos?.objetivoHoy ?? null },
+    { id: 'hoy', label: 'Venta real hoy', valor: totalDesde(hoy), objetivo: objetivos?.objetivoHoy ?? null },
     { id: 'dias7', label: 'Últimos 7 días', valor: totalDesde(desde7), objetivo: objetivos?.objetivo7Dias ?? null },
     { id: 'dias30', label: 'Últimos 30 días', valor: totalDesde(desde30), objetivo: objetivos?.objetivo30Dias ?? null },
     { id: 'anio', label: 'Año actual', valor: totalDesde(inicioAnio), objetivo: objetivos?.objetivoAnio ?? null },
@@ -56,7 +63,7 @@ export function calcularDashboard({ ahora, horas, ventas, pedidos, compras, egre
     return {
       fecha: dia,
       etiqueta: dia === hoy ? 'Hoy' : DIAS_SEMANA[new Date(Date.UTC(anio, mes - 1, d)).getUTCDay()],
-      total: redondear(ventas.filter((venta) => diaColombia(venta.fecha) === dia).reduce((suma, venta) => suma + (venta.total || 0), 0)),
+      total: sumar(netas.filter((venta) => diaColombia(venta.fecha) === dia)),
     };
   });
 
@@ -70,12 +77,12 @@ export function calcularDashboard({ ahora, horas, ventas, pedidos, compras, egre
     return {
       mes: clave,
       etiqueta: `${MESES[fecha.getUTCMonth()]} ${fecha.getUTCFullYear()}`,
-      ingresos: delMes(ventas),
+      ingresos: delMes(netas),
       egresos: redondear(delMes(compras) + delMes(egresosCaja)),
     };
   });
 
-  return { hoy, indicadores, pedidosPorHora, facturado7Dias, ingresosEgresos };
+  return { hoy, indicadores, detalleHoy, pedidosPorHora, facturado7Dias, ingresosEgresos };
 }
 
 // Top de productos por valor facturado; la linea de propina no es un producto.
@@ -141,9 +148,15 @@ router.get('/', wrap(async (req, res) => {
     detalle: { select: { productoId: true, productoCodigo: true, productoNombre: true, cantidad: true, total: true } },
   };
 
-  const [facturas, ventasPos, pedidos, compras, egresos, objetivos, facturasMes, ventasPosMes, items] = await Promise.all([
-    prisma.factura.findMany({ where: { createdAt: { gte: desde } }, select: { createdAt: true, total: true } }),
-    prisma.facturaVenta.findMany({ where: { createdAt: { gte: desde } }, select: { createdAt: true, total: true } }),
+  const seleccionVenta = { createdAt: true, total: true, pedido: { select: { mesaId: true } } };
+  const [facturas, ventasPos, devoluciones, pedidos, compras, egresos, objetivos, facturasMes, ventasPosMes, items] = await Promise.all([
+    prisma.factura.findMany({ where: { createdAt: { gte: desde } }, select: seleccionVenta }),
+    prisma.facturaVenta.findMany({ where: { createdAt: { gte: desde } }, select: seleccionVenta }),
+    prisma.devolucion.findMany({
+      where: { createdAt: { gte: desde } },
+      // La venta no incluye propina: de la devolucion se descuenta la linea de propina.
+      select: { createdAt: true, total: true, detalle: { where: { productoId: null, productoCodigo: CODIGO_PRODUCTO_PROPINA }, select: { total: true } } },
+    }),
     prisma.pedido.findMany({
       where: { createdAt: { gte: new Date(ahora.getTime() - (horas + 1) * HORA) }, estado: { not: 'CANCELADO' } },
       select: { createdAt: true },
@@ -190,7 +203,11 @@ router.get('/', wrap(async (req, res) => {
     ...calcularDashboard({
       ahora,
       horas,
-      ventas: [...facturas, ...ventasPos].map((venta) => ({ fecha: new Date(venta.createdAt), total: venta.total })),
+      ventas: [...facturas, ...ventasPos].map((venta) => ({ fecha: new Date(venta.createdAt), total: venta.total, enMesa: Boolean(venta.pedido?.mesaId) })),
+      devoluciones: devoluciones.map((d) => ({
+        fecha: new Date(d.createdAt),
+        total: redondear(d.total - d.detalle.reduce((suma, linea) => suma + linea.total, 0)),
+      })),
       pedidos,
       compras: compras.map((compra) => ({ fecha: new Date(compra.fecha), total: compra.total })),
       egresosCaja: egresos.map((egreso) => ({ fecha: new Date(egreso.fecha), total: egreso.monto })),

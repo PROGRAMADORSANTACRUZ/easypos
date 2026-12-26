@@ -45,6 +45,26 @@ test('acumula ventas por periodos de Colombia, pedidos por hora y meses de ingre
   assert.equal(sumarDias('2026-03-01', -1), '2026-02-28');
 });
 
+test('la venta real resta las devoluciones y separa mesas de venta directa', () => {
+  const resultado = calcularDashboard({
+    ahora: fecha('2026-11-12T20:00:00Z'),
+    horas: 12,
+    ventas: [
+      { fecha: fecha('2026-11-12T15:00:00Z'), total: 100, enMesa: true },
+      { fecha: fecha('2026-11-12T16:00:00Z'), total: 300, enMesa: false },
+      { fecha: fecha('2026-11-11T16:00:00Z'), total: 80, enMesa: true },
+    ],
+    devoluciones: [{ fecha: fecha('2026-11-12T17:00:00Z'), total: 50 }],
+    pedidos: [],
+    compras: [],
+    egresosCaja: [],
+  });
+  assert.deepEqual(resultado.detalleHoy, { mesas: 100, sinMesa: 300, devoluciones: 50 });
+  assert.deepEqual(resultado.indicadores.map((i) => i.valor), [350, 430, 430, 430]);
+  assert.equal(resultado.facturado7Dias.at(-1).total, 350);
+  assert.equal(resultado.ingresosEgresos.at(-1).ingresos, 430);
+});
+
 test('el dashboard exige su permiso y valida los objetivos', async (t) => {
   const guardados = [];
   const db = {
