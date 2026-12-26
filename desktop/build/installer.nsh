@@ -57,12 +57,11 @@ ManifestDPIAware true
     ${endif}
     FileOpen $0 "$INSTDIR\resources\modo-instalacion.txt" w
     FileWrite $0 $PosModo
-    !ifdef POS_GENERICO
-      ; Linea 2: servidor en la nube del cliente (solo en la edicion generica).
-      ${if} $PosModo == "nube"
-        FileWrite $0 "$\r$\n$PosServidor"
-      ${endif}
-    !endif
+    ; Linea 2: servidor en la nube de esta caja.
+    ${if} $PosModo == "nube"
+    ${andIf} $PosServidor != ""
+      FileWrite $0 "$\r$\n$PosServidor"
+    ${endif}
     FileClose $0
   ${endif}
 !macroend
@@ -76,10 +75,8 @@ ManifestDPIAware true
   Var PosModo
   Var PosRadioNube
   Var PosRadioLocal
-  !ifdef POS_GENERICO
   Var PosServidor
   Var PosCampoServidor
-  !endif
   Function PosGuiInit
     SetCtlColors $HWNDPARENT EDDFCA 1E1B18
     GetDlgItem $0 $HWNDPARENT 1028
@@ -109,6 +106,20 @@ ManifestDPIAware true
     ${if} ${isUpdated}
       Abort
     ${endif}
+    ; Reinstalacion: conserva la direccion que ya tenia esta caja (una de la 43 no vuelve a Malambo).
+    ${if} $PosServidor == ""
+    ${andIf} ${FileExists} "$INSTDIR\resources\modo-instalacion.txt"
+      FileOpen $0 "$INSTDIR\resources\modo-instalacion.txt" r
+      FileRead $0 $1
+      FileRead $0 $PosServidor
+      FileClose $0
+    ${endif}
+    !ifndef POS_GENERICO
+      ; Santacruz: Malambo por defecto; en la 43 se escribe su direccion (ej. pos43.grupo-santacruz.com).
+      ${if} $PosServidor == ""
+        StrCpy $PosServidor "pos.grupo-santacruz.com"
+      ${endif}
+    !endif
     !insertmacro MUI_HEADER_TEXT "Tipo de caja" "Elige donde se guardan las ventas de este equipo"
     nsDialogs::Create 1018
     Pop $0
@@ -118,6 +129,9 @@ ManifestDPIAware true
     SetCtlColors $1 EDDFCA 1E1B18
     !ifdef POS_GENERICO
     ${NSD_CreateRadioButton} 10u 28u 100% 14u "Base de datos en la NUBE (tu servidor, requiere internet)"
+    !else
+    ${NSD_CreateRadioButton} 10u 28u 100% 14u "Base de datos en la NUBE (la de los restaurantes, requiere internet)"
+    !endif
     Pop $PosRadioNube
     SetCtlColors $PosRadioNube EDDFCA 1E1B18
     ${NSD_CreateLabel} 24u 43u 32% 12u "Direccion del servidor:"
@@ -125,14 +139,6 @@ ManifestDPIAware true
     SetCtlColors $1 B0A89E 1E1B18
     ${NSD_CreateText} 36% 41u 60% 13u "$PosServidor"
     Pop $PosCampoServidor
-    !else
-    ${NSD_CreateRadioButton} 10u 28u 100% 14u "Base de datos en la NUBE (la actual de los restaurantes, requiere internet)"
-    Pop $PosRadioNube
-    SetCtlColors $PosRadioNube EDDFCA 1E1B18
-    ${NSD_CreateLabel} 24u 42u 90% 20u "Recomendado para las cajas de siempre."
-    Pop $1
-    SetCtlColors $1 B0A89E 1E1B18
-    !endif
     ${NSD_CreateRadioButton} 10u 68u 100% 14u "Base de datos LOCAL nueva en este equipo (sin internet, para eventos)"
     Pop $PosRadioLocal
     SetCtlColors $PosRadioLocal EDDFCA 1E1B18
@@ -154,14 +160,12 @@ ManifestDPIAware true
     ${else}
       StrCpy $PosModo "nube"
     ${endif}
-    !ifdef POS_GENERICO
-      ${NSD_GetText} $PosCampoServidor $PosServidor
-      ${if} $PosModo == "nube"
-      ${andIf} $PosServidor == ""
-        MessageBox MB_ICONEXCLAMATION|MB_OK "Escribe la direccion del servidor en la nube (ej. pos.miempresa.com) o elige la base de datos LOCAL."
-        Abort
-      ${endif}
-    !endif
+    ${NSD_GetText} $PosCampoServidor $PosServidor
+    ${if} $PosModo == "nube"
+    ${andIf} $PosServidor == ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Escribe la direccion del servidor en la nube (ej. pos.miempresa.com) o elige la base de datos LOCAL."
+      Abort
+    ${endif}
   FunctionEnd
   !endif
 !macroend

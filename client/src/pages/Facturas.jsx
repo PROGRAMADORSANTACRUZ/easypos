@@ -24,7 +24,7 @@ import { calcularPropinaSugerida, calcularTotalesPedido } from '../totalesPedido
 import { PanelBascula, useBascula } from '../components/Bascula.jsx';
 import { cantidadDesdePeso, esProductoPesable, kilosYUnidades } from '../bascula.js';
 import { valorBrutoLinea } from '../promocionesMotor.js';
-import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, nitConDv } from '../marca.js';
+import { MARCA, EMISOR_VENTA_LOCAL, CONTACTO_POR_DEFECTO, contactoSede, nitConDv } from '../marca.js';
 import { itemsConPromocion, lineaConPromocion, promocionesVigentes, totalDescuentos } from '../promociones.js';
 import { registrarPrefactura } from '../prefacturas.js';
 import { codigoDianImpuesto, discriminarImpuestos } from '../impuestosFactura.js';
@@ -206,7 +206,8 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
   // El local de Muelle del Rio es otro contribuyente: conserva su propio encabezado.
   const esLocalMuelle = Boolean(EMISOR_VENTA_LOCAL) && (!compania || String(compania.nit || '').startsWith(EMISOR_VENTA_LOCAL.nit));
   const encabezadoPropio = !esElectronica && esLocalMuelle;
-  const tituloEmisor = !encabezadoPropio && CONTACTO_POR_DEFECTO.nombreComercial ? CONTACTO_POR_DEFECTO.nombreComercial : nombreEmisor;
+  const contacto = contactoSede(f.centroOperacionCodigo);
+  const tituloEmisor = !encabezadoPropio && contacto.nombreComercial ? contacto.nombreComercial : nombreEmisor;
   const lineaSub = (texto, prefijo = '') => (texto ? `<div class="sub">${prefijo}${esc(texto)}</div>` : '');
   // La factura de venta (no electrónica) solo lleva logo si se subió uno en Empresa.
   const logo = esElectronica ? await logoImpresion() : await logoSubido();
@@ -360,9 +361,9 @@ async function construirRecibo(f, efectivo, campoFormato = 'formatoFactura') {
     ${nitEmisor ? `<div class="sub">NIT ${esc(nitConDv(nitEmisor))}</div>` : ''}
     ${calidadTributaria ? `<div class="sub">${esc(calidadTributaria.toUpperCase())}</div>` : ''}
     ${encabezadoPropio ? EMISOR_VENTA_LOCAL.lineas.map((linea) => lineaSub(linea)).join('') : `
-      ${lineaSub(empresaRecibo?.direccion || CONTACTO_POR_DEFECTO.direccion)}
-      ${lineaSub(empresaRecibo?.ciudad || CONTACTO_POR_DEFECTO.ciudad)}
-      ${lineaSub(empresaRecibo?.telefono || CONTACTO_POR_DEFECTO.telefono, 'Cel ')}
+      ${lineaSub(empresaRecibo?.direccion || contacto.direccion)}
+      ${lineaSub(empresaRecibo?.ciudad || contacto.ciudad)}
+      ${lineaSub(empresaRecibo?.telefono || contacto.telefono, 'Cel ')}
     `}
     <hr class="hr" />
     <div class="info">

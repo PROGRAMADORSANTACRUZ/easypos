@@ -40,6 +40,11 @@ export const CONTACTO_POR_DEFECTO = ES_GENERICO
   ? { direccion: '', ciudad: '', telefono: '', nombreComercial: '', calidadTributaria: '' }
   : { direccion: 'KM 3 VIA ORIENTAL', ciudad: 'Malambo - Atlántico', telefono: '3105775354', nombreComercial: 'ASADOS SANTACRUZ MALAMBO S.A.S', calidadTributaria: 'RESPONSABLE DE IVA' };
 
+// Encabezado por sede (centro de operacion). La 43 (421) no usa la direccion de Malambo: la toma de Empresa.
+export const contactoSede = (centroOperacionCodigo) => (!ES_GENERICO && String(centroOperacionCodigo || '') === '421'
+  ? { ...CONTACTO_POR_DEFECTO, direccion: '', ciudad: '', telefono: '', nombreComercial: 'ASADOS SANTACRUZ 43' }
+  : CONTACTO_POR_DEFECTO);
+
 // NIT con dígito de verificación DIAN ("900326452 - 0"); si ya trae el dígito se deja como está.
 export function nitConDv(nit) {
   const texto = String(nit || '').trim();

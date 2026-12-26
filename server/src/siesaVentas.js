@@ -20,7 +20,6 @@ export const SIESA_FIJOS = Object.freeze({
   moneda: 'COP',
   puntoEnvio: '001',
   caja: '001',
-  bodega: '42001',
   concepto: '501',
   motivo: '01',
   listaPrecio: '001',
@@ -116,12 +115,15 @@ function itemSiesa(detalle) {
   return /^\d{1,7}$/.test(id) ? id.padStart(7, '0') : '0000000';
 }
 
+// Bodega de venta (vitrina) del centro de operacion: centro + "01" (420 Malambo -> 42001, 421 la 43 -> 42101).
+export const bodegaVentaSiesa = (centroOperacionCodigo) => `${String(centroOperacionCodigo || '420').trim()}01`;
+
 function registro470(orden, doc, cia, detalle, linea, { concepto }) {
   const F = SIESA_FIJOS;
   const unidad = unidadSiesa(detalle);
   return [
     consecutivo(orden), '0470', '01', '10', cia, texto(doc.centroOperacionCodigo, 3), texto(doc.tipoDocumentoCodigo, 3),
-    numero(doc.numeroFactura, 8), numero(linea, 10), texto('', 55), texto(F.bodega, 5), texto('', 10), texto('', 15),
+    numero(doc.numeroFactura, 8), numero(linea, 10), texto('', 55), texto(bodegaVentaSiesa(doc.centroOperacionCodigo), 5), texto('', 10), texto('', 15),
     texto(concepto, 3), texto(F.motivo, 2), '0', texto(doc.centroOperacionCodigo, 3), texto('', 2), texto('', 15),
     texto('', 15), texto(F.listaPrecio, 3), texto('', 4), texto(unidad, 4), numero(detalle.cantidad, 20, 4),
     numero(0, 20, 4), numero(detalle.total, 20, 4), '2', '0', '0', texto('', 255), texto('', 2000), texto('', 40),

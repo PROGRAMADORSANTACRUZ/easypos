@@ -315,10 +315,16 @@ export async function crearFacturaFactus(factura) {
       throw new Error('Falta FACTUS_NUMBERING_RANGE_FACTURA en el servidor: sin el rango, Factus pondría su propio consecutivo y no el del POS.');
     }
     if (rangoId && Number.isInteger(consecutivo) && consecutivo > 0) {
+      // El rango debe ser del mismo prefijo de la factura (ej. R43C): nunca se mueve el consecutivo de otra sede (RM1C).
+      const prefijoRango = String((await rangoFactus(rangoId))?.prefix || '').trim().toUpperCase();
+      if (prefijoRango && factura.prefijo && prefijoRango !== String(factura.prefijo).trim().toUpperCase()) {
+        throw new Error(`El rango ${rangoId} de Factus es ${prefijoRango} y la factura es ${factura.prefijo}. Configura FACTUS_NUMBERING_RANGE_FACTURA con el rango de ${factura.prefijo}. No se envió.`);
+      }
       await factusFetch(`/v2/numbering-ranges/${rangoId}/current`, { method: 'PATCH', body: { current: consecutivo } });
       // Se confirma que Factus quedo en el numero del POS; si no (otro equipo envio al tiempo o Factus no lo acepto),
       // no se envia: la factura queda pendiente en vez de salir con otro numero DIAN.
-      const actual = await consecutivoRangoFactus(rangoId);
+      const actualTexto = (await rangoFactus(rangoId))?.current;
+      const actual = Number.isInteger(Number(actualTexto)) ? Number(actualTexto) : null;
       if (actual !== consecutivo) {
         throw new Error(`Factus no quedó en el consecutivo ${factura.prefijo || ''}${consecutivo} (está en ${actual ?? 'desconocido'}). No se envió para no saltar la numeración; reintente el envío.`);
       }
@@ -341,13 +347,11 @@ export async function crearFacturaFactus(factura) {
   });
 }
 
-// Consecutivo (current) del rango de numeracion en Factus.
-async function consecutivoRangoFactus(rangoId) {
+// Rango de numeracion en Factus (prefix, current...).
+async function rangoFactus(rangoId) {
   const respuesta = await factusFetch(`/v2/numbering-ranges?filter[id]=${encodeURIComponent(rangoId)}`);
   const lista = Array.isArray(respuesta?.data) ? respuesta.data : (respuesta?.data?.data || []);
-  const rango = lista.find((r) => Number(r.id) === Number(rangoId)) || null;
-  const actual = Number(rango?.current);
-  return Number.isInteger(actual) ? actual : null;
+  return lista.find((r) => Number(r.id) === Number(rangoId)) || null;
 }
 
 // "RM1C452" -> 452 (los digitos finales; el prefijo puede tener numeros).

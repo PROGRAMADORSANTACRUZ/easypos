@@ -10,7 +10,8 @@ services:
       args:
         # Vacío = el frontend llama a /api en el mismo dominio (vía Nginx).
         VITE_API_URL: /api
-    container_name: pos-app
+    # Otra sede con este mismo compose: define POS_RUTA (ej. pos43) y POS_DOMINIO (ej. pos43.grupo-santacruz.com).
+    container_name: ${POS_RUTA:-pos}-app
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -61,18 +62,18 @@ services:
     labels:
       - "dokploy.managed=true"
       - "traefik.enable=true"
-      - "traefik.http.routers.pos.rule=Host(`pos.grupo-santacruz.com`)"
-      - "traefik.http.routers.pos.entrypoints=websecure"
-      - "traefik.http.routers.pos.tls=true"
-      - "traefik.http.routers.pos.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.pos.service=pos"
-      - "traefik.http.services.pos.loadbalancer.server.port=80"
-      - "traefik.http.routers.pos-web.rule=Host(`pos.grupo-santacruz.com`)"
-      - "traefik.http.routers.pos-web.entrypoints=web"
-      - "traefik.http.routers.pos-web.middlewares=pos-redirect-https"
-      - "traefik.http.routers.pos-web.service=pos"
-      - "traefik.http.middlewares.pos-redirect-https.redirectscheme.scheme=https"
-      - "traefik.http.middlewares.pos-redirect-https.redirectscheme.permanent=true"
+      - "traefik.http.routers.${POS_RUTA:-pos}.rule=Host(`${POS_DOMINIO:-pos.grupo-santacruz.com}`)"
+      - "traefik.http.routers.${POS_RUTA:-pos}.entrypoints=websecure"
+      - "traefik.http.routers.${POS_RUTA:-pos}.tls=true"
+      - "traefik.http.routers.${POS_RUTA:-pos}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.${POS_RUTA:-pos}.service=${POS_RUTA:-pos}"
+      - "traefik.http.services.${POS_RUTA:-pos}.loadbalancer.server.port=80"
+      - "traefik.http.routers.${POS_RUTA:-pos}-web.rule=Host(`${POS_DOMINIO:-pos.grupo-santacruz.com}`)"
+      - "traefik.http.routers.${POS_RUTA:-pos}-web.entrypoints=web"
+      - "traefik.http.routers.${POS_RUTA:-pos}-web.middlewares=${POS_RUTA:-pos}-redirect-https"
+      - "traefik.http.routers.${POS_RUTA:-pos}-web.service=${POS_RUTA:-pos}"
+      - "traefik.http.middlewares.${POS_RUTA:-pos}-redirect-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.${POS_RUTA:-pos}-redirect-https.redirectscheme.permanent=true"
       - "traefik.docker.network=dokploy-network"
 
 networks:

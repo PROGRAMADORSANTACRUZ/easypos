@@ -125,7 +125,7 @@ test('packaged window has only native overlay controls and the POS icon', async 
   class BrowserWindow {
     constructor(options) {
       windowOptions = options;
-      this.webContents = { setWindowOpenHandler: () => {} };
+      this.webContents = { setWindowOpenHandler: () => {}, on: () => {} };
       this.destruida = false;
       this.oyentes = {};
       ventanas.push(this);
@@ -282,7 +282,7 @@ test('local desktop routes API through the window origin to preserve session coo
   };
   class BrowserWindow {
     constructor() {
-      this.webContents = { setWindowOpenHandler: () => {} };
+      this.webContents = { setWindowOpenHandler: () => {}, on: () => {} };
     }
     once() {}
     on() {}

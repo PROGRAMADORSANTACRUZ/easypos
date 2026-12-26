@@ -33,10 +33,40 @@ test('antes de enviar fija el consecutivo del rango en Factus con el numero de l
     else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
   }
   const sinToken = llamadas.filter(([, ruta]) => !ruta.includes('/oauth/token'));
-  assert.deepEqual(sinToken[0], ['PATCH', '/v2/numbering-ranges/4060/current', { current: 150 }]);
-  assert.equal(sinToken[1][1], '/v2/numbering-ranges?filter[id]=4060');
-  assert.equal(sinToken[2][1], '/v2/bills/validate');
-  assert.equal(sinToken[2][2].numbering_range_id, 4060);
+  assert.equal(sinToken[0][1], '/v2/numbering-ranges?filter[id]=4060');
+  assert.deepEqual(sinToken[1], ['PATCH', '/v2/numbering-ranges/4060/current', { current: 150 }]);
+  assert.equal(sinToken[2][1], '/v2/numbering-ranges?filter[id]=4060');
+  assert.equal(sinToken[3][1], '/v2/bills/validate');
+  assert.equal(sinToken[3][2].numbering_range_id, 4060);
+});
+
+test('si el rango de Factus es de otro prefijo (otra sede) no cambia su consecutivo ni envia', async () => {
+  const llamadas = [];
+  const factura = {
+    id: 'b1b2c3d4-0000-4000-8000-000000000004', prefijo: 'R43C', numeroFactura: '1', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
+    pagos: [{ formaPago: 'EFE', monto: 10000 }], cliente: null,
+    detalle: [{ productoCodigo: '1', productoNombre: 'Arepa', cantidad: 1, total: 10000, iva: 0, precioUnitario: 10000, producto: null }],
+  };
+  const base = {
+    formaPago: { findMany: async () => [{ id: 'EFE', formaPagoDian: '10-Efectivo' }] },
+    logIntegracion: { create: async ({ data }) => data },
+  };
+  const original = globalThis.fetch;
+  const rangoAnterior = process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+  process.env.FACTUS_NUMBERING_RANGE_FACTURA = '4060';
+  globalThis.fetch = async (url, opciones = {}) => {
+    llamadas.push(opciones.method || 'GET');
+    const cuerpo = String(url).includes('/oauth/token') ? { access_token: 't', expires_in: 3600 } : { data: [{ id: 4060, prefix: 'RM1C', current: 900 }] };
+    return new Response(JSON.stringify(cuerpo), { status: 200 });
+  };
+  try {
+    await assert.rejects(tenantStorage.run(base, () => crearFacturaFactus(factura)), /es RM1C y la factura es R43C/);
+  } finally {
+    globalThis.fetch = original;
+    if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+    else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
+  }
+  assert.ok(!llamadas.includes('PATCH'));
 });
 
 test('si Factus no queda en el consecutivo del POS no envia la factura (no salta la numeracion)', async () => {
