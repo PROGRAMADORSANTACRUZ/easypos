@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma, tenantStorage } from '../prisma.js';
 import { auditar } from '../auditoria.js';
-import { sedesActivas, sedeSegunCentros, copiarUsuarioASede, clienteSede, centroDeSede } from '../sedes.js';
+import { sedesActivas, sedeSegunCentros, copiarUsuarioASede, clienteSede, centroDeSede, NOMBRE_PRINCIPAL } from '../sedes.js';
 import { firmarToken, establecerCookieSesion, limpiarCookieSesion, requireAuth, permisosEfectivos } from '../middleware/auth.js';
 import { centrosUnicos } from '../centrosUsuario.js';
 
@@ -85,7 +85,7 @@ router.post('/login', wrap(async (req, res) => {
       sede = sedeElegida === 'principal' && destino.principal ? null : destino.opciones.find((s) => s.id === sedeElegida);
       if (sede === undefined) {
         const opciones = destino.opciones.map((s) => ({ id: s.id, codigo: centroDeSede(s), nombre: s.nombre }));
-        if (destino.principal) opciones.unshift({ id: 'principal', codigo: '420', nombre: 'ASADOS SANTACRUZ MALAMBO' });
+        if (destino.principal) opciones.unshift({ id: 'principal', codigo: '420', nombre: NOMBRE_PRINCIPAL });
         return res.status(409).json({ error: 'Elige la sede a la que vas a entrar', sedes: opciones });
       }
     } else {
@@ -112,6 +112,7 @@ router.post('/login', wrap(async (req, res) => {
     const datos = await conRolesYPermisos(u);
     // Si la sesion queda en un restaurante o sede, lo devolvemos para que el frontend lo muestre.
     if (restaurante) datos.restaurante = { id: restaurante.id, slug: restaurante.slug, nombre: restaurante.nombre, modulos: restaurante.modulos };
+    else if (sedes.length) datos.sedeNombre = NOMBRE_PRINCIPAL;
     const token = firmarToken(datos, { restauranteId: restaurante?.id });
     establecerCookieSesion(req, res, token);
     if (req.get('x-pos-session') !== 'cookie') datos.token = token;
@@ -123,12 +124,14 @@ router.post('/login', wrap(async (req, res) => {
 // A partir de aqui todas las rutas de usuarios requieren sesion valida.
 router.use(requireAuth);
 
-router.get('/sesion', (req, res) => {
+router.get('/sesion', wrap(async (req, res) => {
+  const enPrincipal = !req.tenant && (await sedesActivas()).length > 0;
   res.json({
     ...req.usuario,
     ...(req.tenant && { restaurante: { id: req.tenant.id, slug: req.tenant.slug, nombre: req.tenant.nombre, modulos: req.tenant.modulos } }),
+    ...(enPrincipal && { sedeNombre: NOMBRE_PRINCIPAL }),
   });
-});
+}));
 
 router.post('/logout', (req, res) => {
   limpiarCookieSesion(req, res);

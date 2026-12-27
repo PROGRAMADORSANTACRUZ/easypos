@@ -739,7 +739,7 @@ export default function Reportes() {
     // Título POS
     ws.mergeCells(`A1:${lastCol}1`);
     const cMarca = ws.getCell('A1');
-    cMarca.value = MARCA.nombreMayusculas;
+    cMarca.value = globalThis.POS_NOMBRE_SEDE || MARCA.nombreMayusculas;
     cMarca.font = { name: 'Calibri', size: 20, bold: true, color: { argb: 'FFE13626' } };
     cMarca.alignment = { vertical: 'middle' };
     ws.getRow(1).height = 28;
@@ -817,7 +817,7 @@ export default function Reportes() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${actual?.nombre || 'reporte'}.xlsx`;
+    a.download = `${[actual?.nombre || 'reporte', globalThis.POS_NOMBRE_SEDE].filter(Boolean).join(' - ')}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -829,7 +829,7 @@ export default function Reportes() {
     const tr = filas
       .map((f) => `<tr>${f.map((c, i) => `<td class="${i === f.length - 1 ? 'r' : ''}">${String(c).replace(/</g, '&lt;')}</td>`).join('')}</tr>`)
       .join('');
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${actual?.nombre || 'Reporte'}</title>
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${[actual?.nombre || 'Reporte', globalThis.POS_NOMBRE_SEDE].filter(Boolean).join(' - ')}</title>
     <style>
       @page { size: ${reporteAncho ? 'A3 landscape' : 'A4'}; margin: 16mm; }
       body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; }
@@ -848,6 +848,7 @@ export default function Reportes() {
       <div class="head">
         <img class="marca-logo" src="${window.location.origin}/logo-oscuro.png" alt="${MARCA.nombre}">
         <h1>${actual?.nombre || 'Reporte'}</h1>
+        ${globalThis.POS_NOMBRE_SEDE ? `<div class="sub"><b>${globalThis.POS_NOMBRE_SEDE}</b></div>` : ''}
         <div class="sub">Rango: ${rangoTexto.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))} · Generado: ${fechaHoraColombia(new Date())}</div>
       </div>
       <table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>

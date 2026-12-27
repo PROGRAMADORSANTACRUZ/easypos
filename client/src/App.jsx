@@ -318,6 +318,7 @@ export default function App() {
       .then((sesion) => {
         if (!activo) return;
         setTenantActual(sesion.restaurante?.id || null);
+        setUsuarioActual(sesion);
         setUser(sesion);
       })
       .catch(() => {})
@@ -522,9 +523,9 @@ export default function App() {
                 <Icon name="close" size={20} />
               </button>
             </div>
-            {user?.restaurante?.nombre && (
-              <div className="mini" style={{ padding: '0 var(--sp-3, 12px) 8px', opacity: .8 }}>
-                <Icon name="empresa" size={13} /> {user.restaurante.nombre}
+            {(user?.restaurante?.nombre || user?.sedeNombre) && (
+              <div className="mini" style={{ padding: '0 var(--sp-3, 12px) 8px', fontWeight: 700 }}>
+                <Icon name="empresa" size={13} /> {user.restaurante?.nombre || user.sedeNombre}
               </div>
             )}
             {puede(user, 'dashboard.ver') && (

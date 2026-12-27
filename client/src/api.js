@@ -28,6 +28,7 @@ export function setUsuarioActual(usuario) {
   usuarioSesion = usuario || null;
   // Sede con base propia (slug sede-421): no usa las impresoras fijas de la principal.
   globalThis.POS_SEDE = String(usuario?.restaurante?.slug || '').startsWith('sede-') ? usuario.restaurante.slug : null;
+  globalThis.POS_NOMBRE_SEDE = usuario?.restaurante?.nombre || usuario?.sedeNombre || '';
 }
 
 export function limpiarSesionActual() {

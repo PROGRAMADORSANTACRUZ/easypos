@@ -5,6 +5,7 @@ import { platformPrisma } from './platformPrisma.js';
 import { getTenantPrisma } from './tenantManager.js';
 
 export const ESTADO_SEDE = 'SEDE';
+export const NOMBRE_PRINCIPAL = 'ASADOS SANTACRUZ MALAMBO';
 const PREFIJO = 'sede-';
 export const centroDeSede = (sede) => String(sede.slug).slice(PREFIJO.length);
 

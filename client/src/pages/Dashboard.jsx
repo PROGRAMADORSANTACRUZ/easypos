@@ -236,7 +236,7 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title="Dashboard"
-        subtitle="Ventas reales: sin propina y restando las devoluciones."
+        subtitle={[globalThis.POS_NOMBRE_SEDE, 'Ventas reales: sin propina y restando las devoluciones.'].filter(Boolean).join(' · ')}
         actions={(
           <div className="row" style={{ gap: 8 }}>
             {puedeEditar && <Button variant="secondary" size="sm" icon="edit" onClick={abrirObjetivos}>Objetivos</Button>}
