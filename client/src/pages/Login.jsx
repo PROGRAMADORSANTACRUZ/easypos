@@ -3,6 +3,7 @@ import { api, setTenantActual } from '../api.js';
 import { Icon } from '../icons.jsx';
 import { estadoHuella, activarHuella, leerHuella, quitarHuella, motivoHuella } from '../huella.js';
 import { MARCA, ES_GENERICO } from '../marca.js';
+import { Modal } from '../components/ui/index.jsx';
 
 export default function Login({ onLogin }) {
   const [restaurantes, setRestaurantes] = useState([]);
@@ -37,7 +38,7 @@ export default function Login({ onLogin }) {
   // Usuario con acceso a varias sedes: el servidor devuelve las opciones y se entra a la elegida.
   const pedirSede = (err, credenciales) => {
     if (err.status !== 409 || !err.datos?.sedes) return false;
-    setElegir({ sedes: err.datos.sedes, ...credenciales });
+    setElegir({ sedes: err.datos.sedes, elegida: err.datos.sedes[0]?.id, ...credenciales });
     return true;
   };
 
@@ -178,16 +179,7 @@ export default function Login({ onLogin }) {
               </button>
             </div>
           </div>
-          {error && <div className="login-error">{error}</div>}
-          {elegir && (
-            <div className="field">
-              <label>¿A qué sede vas a entrar?</label>
-              {elegir.sedes.map((s) => (
-                <button key={s.id} type="button" className="btn btn-primary" style={{ width: '100%', marginBottom: 6 }}
-                  disabled={cargando} onClick={() => entrarEnSede(s.id)}>{s.nombre}</button>
-              ))}
-            </div>
-          )}
+          {error && !elegir && <div className="login-error">{error}</div>}
           {huella.disponible && huella.activada && (
             <button type="button" className="btn" style={{ width: '100%', marginTop: 4 }} disabled={cargando} onClick={entrarConHuella}>
               Ingresar con huella
@@ -203,6 +195,35 @@ export default function Login({ onLogin }) {
           )}
         </form>
       </main>
+
+      {elegir && (
+        <Modal title="Seleccionar sede" subtitle="¿En cuál vas a trabajar?" onClose={() => setElegir(null)}
+          footer={(
+            <>
+              <button type="button" className="btn btn-primary" disabled={cargando} onClick={() => entrarEnSede(elegir.elegida)}>
+                {cargando ? 'Ingresando…' : 'Aceptar'}
+              </button>
+              <button type="button" className="btn" onClick={() => setElegir(null)}>Cerrar</button>
+            </>
+          )}>
+          <table>
+            <thead><tr><th>Código</th><th>Sede</th></tr></thead>
+            <tbody>
+              {elegir.sedes.map((s) => (
+                <tr key={s.id} tabIndex={0} aria-selected={s.id === elegir.elegida}
+                  style={{ cursor: 'pointer', ...(s.id === elegir.elegida && { background: 'var(--primary)', color: '#fff' }) }}
+                  onClick={() => setElegir({ ...elegir, elegida: s.id })}
+                  onDoubleClick={() => entrarEnSede(s.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') entrarEnSede(s.id); else if (e.key === ' ') setElegir({ ...elegir, elegida: s.id }); }}>
+                  <td>{s.codigo}</td>
+                  <td>{s.nombre}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {error && <div className="login-error">{error}</div>}
+        </Modal>
+      )}
     </div>
   );
 }

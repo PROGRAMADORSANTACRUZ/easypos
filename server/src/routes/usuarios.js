@@ -84,8 +84,8 @@ router.post('/login', wrap(async (req, res) => {
     if (destino.opciones) {
       sede = sedeElegida === 'principal' && destino.principal ? null : destino.opciones.find((s) => s.id === sedeElegida);
       if (sede === undefined) {
-        const opciones = destino.opciones.map(({ id, nombre }) => ({ id, nombre }));
-        if (destino.principal) opciones.unshift({ id: 'principal', nombre: 'Sede principal (Malambo)' });
+        const opciones = destino.opciones.map((s) => ({ id: s.id, codigo: centroDeSede(s), nombre: s.nombre }));
+        if (destino.principal) opciones.unshift({ id: 'principal', codigo: '420', nombre: 'ASADOS SANTACRUZ MALAMBO' });
         return res.status(409).json({ error: 'Elige la sede a la que vas a entrar', sedes: opciones });
       }
     } else {
