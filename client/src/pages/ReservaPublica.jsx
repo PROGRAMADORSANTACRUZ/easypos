@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { MARCA } from '../marca.js';
 
 // Pagina publica de reservas: /reservar/<restaurante>. No requiere sesion; el restaurante viaja en x-tenant-id.
+// Con varias sedes, /reservar pregunta en cual; /reservar/malambo es la principal (sin x-tenant-id).
 const BASE = (typeof window !== 'undefined' && window.POS_API_URL) || '/api';
 const MINUTOS_PARA_CONFIRMAR = 5;
 const TOLERANCIA_MIN = 10;
 const DIAS = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-const slugRestaurante = () => decodeURIComponent(window.location.pathname.split('/')[2] || '');
+const enRuta = () => decodeURIComponent(window.location.pathname.split('/')[2] || '');
+const slugRestaurante = () => (enRuta() === 'malambo' ? '' : enRuta());
 
 async function apiPublica(ruta, opciones = {}) {
   const slug = slugRestaurante();
@@ -81,6 +83,40 @@ function Calendario({ fecha, onElegir, diasAnticipacion }) {
 }
 
 export default function ReservaPublica() {
+  const [sedes, setSedes] = useState(enRuta() ? [] : null);
+
+  useEffect(() => {
+    if (enRuta()) return;
+    apiPublica('/sedes').then(setSedes).catch(() => setSedes([]));
+  }, []);
+
+  if (!sedes) return <div className="rsv" />;
+  return sedes.length ? <ElegirSede sedes={sedes} /> : <FormularioReserva />;
+}
+
+function ElegirSede({ sedes }) {
+  return (
+    <div className="rsv">
+      <header className="rsv-top">
+        <img className="rsv-logo" src="/logo-oscuro.png" alt={MARCA.nombre} />
+      </header>
+      <main className="rsv-fondo">
+        <div className="rsv-paneles" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+          {sedes.map((sede) => (
+            <section key={sede.slug} className="rsv-panel">
+              <h2>{capitalizar(sede.nombre)}</h2>
+              <p>¿Quieres reservar aquí?</p>
+              <a className="rsv-btn rsv-btn--negro" style={{ display: 'inline-block', textDecoration: 'none' }}
+                href={`/reservar/${encodeURIComponent(sede.slug)}`}>Reservar</a>
+            </section>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function FormularioReserva() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
   const [personas, setPersonas] = useState(2);

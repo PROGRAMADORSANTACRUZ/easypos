@@ -21,7 +21,9 @@ export default function Reservas() {
   const [reservas, setReservas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [cambiando, setCambiando] = useState(null);
-  const enlace = `${window.location.origin}/reservar${user?.restaurante?.slug ? `/${encodeURIComponent(user.restaurante.slug)}` : ''}`;
+  // Con sedes, el enlace sin restaurante deja que el cliente elija en cual reservar.
+  const slug = user?.restaurante?.slug?.startsWith('sede-') ? '' : user?.restaurante?.slug;
+  const enlace = `${window.location.origin}/reservar${slug ? `/${encodeURIComponent(slug)}` : ''}`;
 
   const cargar = async () => {
     try {

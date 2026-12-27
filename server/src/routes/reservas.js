@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma.js';
 import { auditar } from '../auditoria.js';
+import { sedesActivas, NOMBRE_PRINCIPAL } from '../sedes.js';
 import {
   CONFIG_RESERVAS, fechaHoraColombia, fechaReservable, horaReservable, hoyColombia, mesaDisponible, turnosDelDia, validarSolicitudReserva,
 } from '../reservasNucleo.js';
@@ -43,6 +44,13 @@ function limitarIntentos(req, res, next) {
 }
 
 export const reservasPublicasRouter = Router();
+
+reservasPublicasRouter.get('/sedes', wrap(async (req, res) => {
+  const sedes = req.tenant ? [] : await sedesActivas();
+  res.json(sedes.length
+    ? [{ slug: 'malambo', nombre: NOMBRE_PRINCIPAL }, ...sedes.map(({ slug, nombre }) => ({ slug, nombre }))]
+    : []);
+}));
 
 reservasPublicasRouter.get('/info', wrap(async (req, res) => {
   const empresa = await prisma.empresa.findFirst({ select: { nombreComercial: true, razonSocial: true, telefono: true } });
