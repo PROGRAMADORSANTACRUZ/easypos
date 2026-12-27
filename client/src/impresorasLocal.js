@@ -5,17 +5,20 @@ import { api } from './api.js';
 const CLAVE_COPIA = 'pos.impresorasLocal';
 const VIGENCIA_MS = 60 * 1000;
 let cache = null;
+// Cada sede guarda su propia copia: un equipo nunca imprime con las impresoras de otra.
+const claveCopia = () => (globalThis.POS_SEDE ? `${CLAVE_COPIA}.${globalThis.POS_SEDE}` : CLAVE_COPIA);
 
 export async function obtenerImpresorasLocal({ refrescar = false } = {}) {
-  if (!refrescar && cache && Date.now() - cache.fecha < VIGENCIA_MS) return cache.datos;
+  const clave = claveCopia();
+  if (!refrescar && cache && cache.clave === clave && Date.now() - cache.fecha < VIGENCIA_MS) return cache.datos;
   try {
     const datos = await api.get('/impresoras');
-    cache = { fecha: Date.now(), datos };
-    try { localStorage.setItem(CLAVE_COPIA, JSON.stringify(datos)); } catch { /* sin almacenamiento */ }
+    cache = { fecha: Date.now(), clave, datos };
+    try { localStorage.setItem(clave, JSON.stringify(datos)); } catch { /* sin almacenamiento */ }
     return datos;
   } catch (error) {
     try {
-      const copia = JSON.parse(localStorage.getItem(CLAVE_COPIA) || 'null');
+      const copia = JSON.parse(localStorage.getItem(clave) || 'null');
       if (copia) return copia;
     } catch { /* copia dañada */ }
     throw error;

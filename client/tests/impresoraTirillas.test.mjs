@@ -80,7 +80,8 @@ test('en Malambo la prefactura va a la 192.168.0.93 salvo que marquen otra; otra
   assert.equal(impresoraPrefacturas([cocina, bar], malambo).ip, '192.168.0.93');
   assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }], malambo).ip, '192.168.0.95');
   assert.equal(impresoraPrefacturas([cocina, bar], 'pos43.grupo-santacruz.com'), null);
-  assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }], 'pos43.grupo-santacruz.com').ip, '192.168.0.95');
+  assert.equal(impresoraPrefacturas([cocina, bar], malambo, 'sede-421'), null);
+  assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }], malambo, 'sede-421').ip, '192.168.0.95');
 });
 
 test('el celular usa la impresora elegida, la del local, la configuracion anterior o el dialogo de Android', () => {

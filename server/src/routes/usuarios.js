@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { prisma } from '../prisma.js';
+import { prisma, tenantStorage } from '../prisma.js';
 import { auditar } from '../auditoria.js';
+import { sedesActivas, sedeSegunCentros, copiarUsuarioASede, clienteSede, centroDeSede } from '../sedes.js';
 import { firmarToken, establecerCookieSesion, limpiarCookieSesion, requireAuth, permisosEfectivos } from '../middleware/auth.js';
 import { centrosUnicos } from '../centrosUsuario.js';
 
@@ -57,28 +58,66 @@ async function conRolesYPermisos(u) {
   return { ...sinHash(u), roles, permisos, mesaIds: mesas.map(({ mesaId }) => mesaId), centrosOperacion: centros.map(({ centroOperacion }) => centroOperacion) };
 }
 
+const buscarPorUsuario = (cliente, usuario) => cliente.usuario.findFirst({ where: { usuario: { equals: usuario, mode: 'insensitive' } } });
+
 // Inicio de sesión: valida usuario/contraseña, devuelve roles/permisos y un token de sesion (JWT)
 router.post('/login', wrap(async (req, res) => {
-  const { usuario, password } = req.body;
+  const { usuario, password, sede: sedeElegida } = req.body;
   if (!usuario || !password) return res.status(400).json({ error: 'Usuario y contraseña son requeridos' });
 
   const usuarioNormalizado = normalizarUsuario(String(usuario).trim());
-
-  const u = await prisma.usuario.findFirst({ where: { usuario: { equals: usuarioNormalizado, mode: 'insensitive' } } });
-  if (!u || !contrasenaCoincide(password, u.passwordHash)) {
+  const rechazar = async () => {
     await esperar(PAUSA_FALLO_MS);
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
+  };
+
+  let u = await buscarPorUsuario(prisma, usuarioNormalizado);
+  if (u && !contrasenaCoincide(password, u.passwordHash)) return rechazar();
+  if (u && !u.activo) return res.status(403).json({ error: 'Usuario inactivo' });
+
+  // Sin restaurante elegido, la sede sale del centro de operacion del usuario (ver sedes.js).
+  let sede = null;
+  const sedes = req.tenant ? [] : await sedesActivas();
+  if (u && sedes.length) {
+    const centros = await prisma.usuarioCentroOperacion.findMany({ where: { usuarioId: u.id }, select: { centroOperacionCodigo: true } });
+    const destino = sedeSegunCentros(centros.map((c) => c.centroOperacionCodigo), sedes);
+    if (destino.opciones) {
+      sede = sedeElegida === 'principal' && destino.principal ? null : destino.opciones.find((s) => s.id === sedeElegida);
+      if (sede === undefined) {
+        const opciones = destino.opciones.map(({ id, nombre }) => ({ id, nombre }));
+        if (destino.principal) opciones.unshift({ id: 'principal', nombre: 'Sede principal (Malambo)' });
+        return res.status(409).json({ error: 'Elige la sede a la que vas a entrar', sedes: opciones });
+      }
+    } else {
+      sede = destino.sede;
+    }
+    if (sede) u = await copiarUsuarioASede(prisma, clienteSede(sede), u, centroDeSede(sede));
+  } else if (!u) {
+    // Usuario creado directamente en una sede.
+    for (const candidata of sedes) {
+      const enSede = await buscarPorUsuario(clienteSede(candidata), usuarioNormalizado);
+      if (enSede && contrasenaCoincide(password, enSede.passwordHash)) {
+        sede = candidata;
+        u = enSede;
+        break;
+      }
+    }
   }
+  if (!u) return rechazar();
   if (!u.activo) return res.status(403).json({ error: 'Usuario inactivo' });
-  await auditar({ req, usuarioId: u.id, accion: 'LOGIN', entidad: 'Usuario', entidadId: u.id, detalle: u.usuario });
-  const datos = await conRolesYPermisos(u);
-  // Si el request trajo un restaurante resuelto (header x-tenant-id), lo devolvemos
-  // para que el frontend confirme con cual restaurante quedo la sesion.
-  if (req.tenant) datos.restaurante = { id: req.tenant.id, slug: req.tenant.slug, nombre: req.tenant.nombre, modulos: req.tenant.modulos };
-  const token = firmarToken(datos, { restauranteId: req.tenant?.id });
-  establecerCookieSesion(req, res, token);
-  if (req.get('x-pos-session') !== 'cookie') datos.token = token;
-  res.json(datos);
+
+  const restaurante = req.tenant || sede;
+  const entrar = async () => {
+    await auditar({ req, usuarioId: u.id, accion: 'LOGIN', entidad: 'Usuario', entidadId: u.id, detalle: u.usuario });
+    const datos = await conRolesYPermisos(u);
+    // Si la sesion queda en un restaurante o sede, lo devolvemos para que el frontend lo muestre.
+    if (restaurante) datos.restaurante = { id: restaurante.id, slug: restaurante.slug, nombre: restaurante.nombre, modulos: restaurante.modulos };
+    const token = firmarToken(datos, { restauranteId: restaurante?.id });
+    establecerCookieSesion(req, res, token);
+    if (req.get('x-pos-session') !== 'cookie') datos.token = token;
+    res.json(datos);
+  };
+  return sede ? tenantStorage.run(clienteSede(sede), entrar) : entrar();
 }));
 
 // A partir de aqui todas las rutas de usuarios requieren sesion valida.

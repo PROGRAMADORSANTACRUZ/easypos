@@ -27,8 +27,6 @@ android {
         versionCode 10
         versionName "1.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        // Servidor al que se conecta esta APK (la de cada sede tiene el suyo).
-        buildConfigField "String", "SERVIDOR", "\"https://pos.grupo-santacruz.com/\""
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -41,16 +39,6 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
-        // APK de la sede 43: otra app ("POS 43") con su servidor; src/release43 cambia el nombre y la direccion.
-        release43 {
-            initWith release
-            applicationIdSuffix ".s43"
-            matchingFallbacks = ['release']
-            buildConfigField "String", "SERVIDOR", "\"https://pos43.grupo-santacruz.com/\""
-        }
-    }
-    buildFeatures {
-        buildConfig true
     }
 }
 

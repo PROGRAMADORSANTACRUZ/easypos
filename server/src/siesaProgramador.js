@@ -240,7 +240,7 @@ export async function enviarPendientesSiesa({
 
 async function recorrerBases(trabajo) {
   await trabajo('base por defecto');
-  const restaurantes = await platformPrisma.restaurante.findMany({ where: { estado: 'ACTIVO' } });
+  const restaurantes = await platformPrisma.restaurante.findMany({ where: { estado: { in: ['ACTIVO', 'SEDE'] } } });
   for (const restaurante of restaurantes) {
     if (!restaurante.dbUrl || restaurante.dbUrl === process.env.DATABASE_URL) continue;
     await tenantStorage.run(getTenantPrisma(restaurante.dbUrl), () => trabajo(restaurante.slug || restaurante.id));

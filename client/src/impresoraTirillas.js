@@ -59,9 +59,9 @@ export const SIN_IMPRESORA_DIRECTA = 'android';
 // Si en el engranaje se marca otra como "Imprime prefacturas y facturas", se usa esa. Las demas sedes usan solo las suyas.
 export const IMPRESORA_PREFACTURAS = Object.freeze({ id: 'prefacturas', nombre: 'Prefacturas (192.168.0.93)', ip: '192.168.0.93', puerto: 9100, papel: 80 });
 
-export function impresoraPrefacturas(impresoras = [], sitio = globalThis.location?.hostname) {
+export function impresoraPrefacturas(impresoras = [], sitio = globalThis.location?.hostname, sede = globalThis.POS_SEDE) {
   return impresoras.find((impresora) => impresora.tirillas)
-    || (sitio === 'pos.grupo-santacruz.com' ? IMPRESORA_PREFACTURAS : null);
+    || (sitio === 'pos.grupo-santacruz.com' && !sede ? IMPRESORA_PREFACTURAS : null);
 }
 
 // Impresora donde este celular imprime prefacturas y facturas: la elegida en el celular; si no eligio, la

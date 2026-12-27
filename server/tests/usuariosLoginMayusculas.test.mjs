@@ -22,6 +22,7 @@ async function entorno(t) {
     },
     usuarioRol: { findMany: async () => [] },
     usuarioCentroOperacion: { findMany: async () => [] },
+    usuarioMesa: { findMany: async () => [] },
     auditoria: { create: async () => ({ id: 1 }) },
   };
   const app = express();

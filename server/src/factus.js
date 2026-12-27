@@ -297,7 +297,7 @@ export async function crearFacturaFactus(factura) {
   const referenceCode = `${factura.prefijo || 'FEV'}${factura.numeroFactura}-${String(factura.id || '').replace(/-/g, '').slice(0, 8)}`;
   const items = mapearItemsFactus(factura.detalle || []);
   const paymentDetails = ajustarPagosAlTotal(mapearPagosFactus(factura, pagosFactura, formas), totalItemsFactus(items));
-  const rangoId = Number(process.env.FACTUS_NUMBERING_RANGE_FACTURA) || undefined;
+  let rangoId = Number(process.env.FACTUS_NUMBERING_RANGE_FACTURA) || undefined;
   const payload = {
     reference_code: referenceCode,
     numbering_range_id: rangoId,
@@ -315,10 +315,17 @@ export async function crearFacturaFactus(factura) {
       throw new Error('Falta FACTUS_NUMBERING_RANGE_FACTURA en el servidor: sin el rango, Factus pondría su propio consecutivo y no el del POS.');
     }
     if (rangoId && Number.isInteger(consecutivo) && consecutivo > 0) {
-      // El rango debe ser del mismo prefijo de la factura (ej. R43C): nunca se mueve el consecutivo de otra sede (RM1C).
-      const prefijoRango = String((await rangoFactus(rangoId))?.prefix || '').trim().toUpperCase();
-      if (prefijoRango && factura.prefijo && prefijoRango !== String(factura.prefijo).trim().toUpperCase()) {
-        throw new Error(`El rango ${rangoId} de Factus es ${prefijoRango} y la factura es ${factura.prefijo}. Configura FACTUS_NUMBERING_RANGE_FACTURA con el rango de ${factura.prefijo}. No se envió.`);
+      // Se usa el rango del mismo prefijo de la factura (ej. R43C): nunca se mueve el consecutivo de otra sede (RM1C).
+      const prefijo = String(factura.prefijo || '').trim().toUpperCase();
+      const prefijoDe = (r) => String(r?.prefix || '').trim().toUpperCase();
+      const configurado = await rangoFactus(rangoId);
+      if (prefijo && prefijoDe(configurado) && prefijoDe(configurado) !== prefijo) {
+        const delPrefijo = (await rangosFactus()).find((r) => prefijoDe(r) === prefijo && /factura/i.test(r.document || ''));
+        if (!delPrefijo) {
+          throw new Error(`Factus no tiene un rango de factura con el prefijo ${factura.prefijo} (el configurado es ${prefijoDe(configurado)}). Carga la resolución ${factura.prefijo} en Factus y reintenta. No se envió.`);
+        }
+        rangoId = Number(delPrefijo.id);
+        payload.numbering_range_id = rangoId;
       }
       await factusFetch(`/v2/numbering-ranges/${rangoId}/current`, { method: 'PATCH', body: { current: consecutivo } });
       // Se confirma que Factus quedo en el numero del POS; si no (otro equipo envio al tiempo o Factus no lo acepto),
@@ -348,9 +355,13 @@ export async function crearFacturaFactus(factura) {
 }
 
 // Rango de numeracion en Factus (prefix, current...).
+async function rangosFactus(filtro = '') {
+  const respuesta = await factusFetch(`/v2/numbering-ranges${filtro}`);
+  return Array.isArray(respuesta?.data) ? respuesta.data : (respuesta?.data?.data || []);
+}
+
 async function rangoFactus(rangoId) {
-  const respuesta = await factusFetch(`/v2/numbering-ranges?filter[id]=${encodeURIComponent(rangoId)}`);
-  const lista = Array.isArray(respuesta?.data) ? respuesta.data : (respuesta?.data?.data || []);
+  const lista = await rangosFactus(`?filter[id]=${encodeURIComponent(rangoId)}`);
   return lista.find((r) => Number(r.id) === Number(rangoId)) || null;
 }
 

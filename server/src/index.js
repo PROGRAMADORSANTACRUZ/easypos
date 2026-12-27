@@ -16,6 +16,7 @@ import impresorasRouter from './routes/impresoras.js';
 import devolucionesRouter from './routes/devoluciones.js';
 import solicitudesCompraRouter from './routes/solicitudesCompra.js';
 import { asegurarEsquema, estadoEsquema } from './esquemaRequerido.js';
+import { sedesActivas, clienteSede } from './sedes.js';
 import preparacionCocinaRouter from './routes/preparacionCocina.js';
 import productosRouter from './routes/productos.js';
 import inventarioRouter from './routes/inventario.js';
@@ -214,5 +215,8 @@ app.listen(PORT, () => {
   // Precalienta la conexion a la DB para que la primera consulta no pague el costo de conexion.
   prisma.$connect().catch((e) => console.error('No se pudo precalentar la DB:', e.message));
   asegurarEsquema(prisma).catch((e) => console.error('[esquema]', e.message));
+  sedesActivas()
+    .then((sedes) => Promise.all(sedes.map((sede) => asegurarEsquema(clienteSede(sede)))))
+    .catch((e) => console.error('[esquema sedes]', e.message));
   iniciarProgramadorSiesa();
 });

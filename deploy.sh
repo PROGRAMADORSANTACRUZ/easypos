@@ -36,9 +36,3 @@ docker service update \
   "$SERVICE_NAME"
 
 echo "Labels aplicados correctamente a $SERVICE_NAME"
-
-# La sede 43 (servicio creado a mano, con su base pos_43) usa la misma imagen que Malambo: se renueva con cada despliegue.
-if [ "$#" -eq 0 ] && docker service inspect posgruposantacruz-43 >/dev/null 2>&1; then
-  docker service update --force --no-resolve-image --image "$SERVICE_NAME:latest" posgruposantacruz-43
-  echo "Sede 43 actualizada"
-fi

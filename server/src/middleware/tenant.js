@@ -5,6 +5,7 @@ import { platformPrisma } from '../platformPrisma.js';
 import { getTenantPrisma } from '../tenantManager.js';
 import { tenantStorage } from '../prisma.js';
 import { leerPayloadSesion } from './auth.js';
+import { ESTADO_SEDE } from '../sedes.js';
 
 export async function resolverTenant(req, res, next) {
   const payload = leerPayloadSesion(req);
@@ -13,7 +14,8 @@ export async function resolverTenant(req, res, next) {
   if (payload?.restauranteId && tenantHeader && tenantHeader !== payload.restauranteId && !esLogin) {
     return res.status(403).json({ error: 'El restaurante de la sesión no coincide' });
   }
-  const tenantId = esLogin ? tenantHeader || payload?.restauranteId : payload?.restauranteId || tenantHeader;
+  // Al iniciar sesion no se usa la sesion anterior: otro usuario del mismo equipo puede ser de otra sede.
+  const tenantId = esLogin ? tenantHeader : payload?.restauranteId || tenantHeader;
   if (!tenantId) return next();
 
   try {
@@ -21,7 +23,7 @@ export async function resolverTenant(req, res, next) {
       where: { OR: [{ id: tenantId }, { slug: tenantId }] },
     });
     if (!restaurante) return res.status(400).json({ error: 'Restaurante no reconocido' });
-    if (restaurante.estado !== 'ACTIVO') {
+    if (![ 'ACTIVO', ESTADO_SEDE ].includes(restaurante.estado)) {
       return res.status(403).json({ error: 'Este restaurante está suspendido' });
     }
 

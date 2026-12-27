@@ -21,11 +21,9 @@ export default function ActualizadorApk() {
     let activo = true;
     const revisar = async () => {
       try {
-        // La app de cada sede tiene su propio archivo de version: asi la 43 nunca se actualiza con la de Malambo.
-        const archivo = window.location.hostname.startsWith('pos43.') ? '/movil/version-43.json' : '/movil/version.json';
         const [instalada, respuesta] = await Promise.all([
           llamar('getVersion'),
-          fetch(archivo, { cache: 'no-store' }),
+          fetch('/movil/version.json', { cache: 'no-store' }),
         ]);
         if (!respuesta.ok) return;
         const remota = await respuesta.json();

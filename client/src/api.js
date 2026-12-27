@@ -26,11 +26,14 @@ export function setTenantActual(slugOId) {
 
 export function setUsuarioActual(usuario) {
   usuarioSesion = usuario || null;
+  // Sede con base propia (slug sede-421): no usa las impresoras fijas de la principal.
+  globalThis.POS_SEDE = String(usuario?.restaurante?.slug || '').startsWith('sede-') ? usuario.restaurante.slug : null;
 }
 
 export function limpiarSesionActual() {
   usuarioSesion = null;
   tenantSesion = null;
+  globalThis.POS_SEDE = null;
 }
 
 async function request(path, options = {}) {
@@ -54,13 +57,14 @@ async function request(path, options = {}) {
   }
   if (!res.ok) {
     let msg = 'Error en la solicitud';
+    let data = null;
     try {
-      const data = await res.json();
+      data = await res.json();
       msg = data.error || msg;
     } catch {
       // respuesta sin cuerpo JSON
     }
-    throw Object.assign(new Error(msg), { status: res.status });
+    throw Object.assign(new Error(msg), { status: res.status, datos: data });
   }
   if (res.status === 204) return null;
   const datos = await res.json();

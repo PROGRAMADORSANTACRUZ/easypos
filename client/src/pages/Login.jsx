@@ -11,6 +11,7 @@ export default function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [mostrarPassword, setMostrarPassword] = useState(false);
   const [error, setError] = useState('');
+  const [elegir, setElegir] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [huella, setHuella] = useState({ disponible: false, activada: false });
   const huellaIntentada = useRef(false);
@@ -28,9 +29,28 @@ export default function Login({ onLogin }) {
     })();
   }, []);
 
-  const iniciarSesion = async (usuarioLogin, clave, restaurante) => {
+  const iniciarSesion = async (usuarioLogin, clave, restaurante, sede) => {
     setTenantActual(restaurante || null);
-    return api.post('/usuarios/login', { usuario: usuarioLogin, password: clave });
+    return api.post('/usuarios/login', { usuario: usuarioLogin, password: clave, ...(sede && { sede }) });
+  };
+
+  // Usuario con acceso a varias sedes: el servidor devuelve las opciones y se entra a la elegida.
+  const pedirSede = (err, credenciales) => {
+    if (err.status !== 409 || !err.datos?.sedes) return false;
+    setElegir({ sedes: err.datos.sedes, ...credenciales });
+    return true;
+  };
+
+  const entrarEnSede = async (sede) => {
+    setError('');
+    setCargando(true);
+    try {
+      onLogin(await iniciarSesion(elegir.usuario, elegir.password, elegir.restauranteId, sede));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCargando(false);
+    }
   };
 
   const entrarConHuella = async () => {
@@ -55,6 +75,7 @@ export default function Login({ onLogin }) {
       const user = await iniciarSesion(credenciales.usuario, credenciales.password, credenciales.restauranteId);
       onLogin(user);
     } catch (err) {
+      if (pedirSede(err, credenciales)) return;
       // Solo se borra la huella si el servidor rechazó las credenciales; un fallo de red o del servidor la conserva.
       if (err.status === 400 || err.status === 401 || err.status === 403) {
         await quitarHuella().catch(() => {});
@@ -89,6 +110,7 @@ export default function Login({ onLogin }) {
     const usuarioNormalizado = String(new FormData(e.currentTarget).get('usuario') || usuario).toUpperCase();
     setUsuario(usuarioNormalizado);
     setError('');
+    setElegir(null);
     setCargando(true);
     try {
       const user = await iniciarSesion(usuarioNormalizado, password, restauranteId);
@@ -101,7 +123,7 @@ export default function Login({ onLogin }) {
       }
       onLogin(user);
     } catch (err) {
-      setError(err.message);
+      if (!pedirSede(err, { usuario: usuarioNormalizado, password, restauranteId })) setError(err.message);
     } finally {
       setCargando(false);
     }
@@ -157,6 +179,15 @@ export default function Login({ onLogin }) {
             </div>
           </div>
           {error && <div className="login-error">{error}</div>}
+          {elegir && (
+            <div className="field">
+              <label>¿A qué sede vas a entrar?</label>
+              {elegir.sedes.map((s) => (
+                <button key={s.id} type="button" className="btn btn-primary" style={{ width: '100%', marginBottom: 6 }}
+                  disabled={cargando} onClick={() => entrarEnSede(s.id)}>{s.nombre}</button>
+              ))}
+            </div>
+          )}
           {huella.disponible && huella.activada && (
             <button type="button" className="btn" style={{ width: '100%', marginTop: 4 }} disabled={cargando} onClick={entrarConHuella}>
               Ingresar con huella

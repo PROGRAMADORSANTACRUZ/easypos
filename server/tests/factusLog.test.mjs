@@ -40,7 +40,7 @@ test('antes de enviar fija el consecutivo del rango en Factus con el numero de l
   assert.equal(sinToken[3][2].numbering_range_id, 4060);
 });
 
-test('si el rango de Factus es de otro prefijo (otra sede) no cambia su consecutivo ni envia', async () => {
+test('si Factus no tiene rango del prefijo de la factura (otra sede) no cambia consecutivos ni envia', async () => {
   const llamadas = [];
   const factura = {
     id: 'b1b2c3d4-0000-4000-8000-000000000004', prefijo: 'R43C', numeroFactura: '1', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
@@ -60,13 +60,51 @@ test('si el rango de Factus es de otro prefijo (otra sede) no cambia su consecut
     return new Response(JSON.stringify(cuerpo), { status: 200 });
   };
   try {
-    await assert.rejects(tenantStorage.run(base, () => crearFacturaFactus(factura)), /es RM1C y la factura es R43C/);
+    await assert.rejects(tenantStorage.run(base, () => crearFacturaFactus(factura)), /rango de factura con el prefijo R43C/);
   } finally {
     globalThis.fetch = original;
     if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
     else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
   }
   assert.ok(!llamadas.includes('PATCH'));
+});
+
+test('la factura de la sede usa el rango de su prefijo aunque el configurado sea el de la principal', async () => {
+  const llamadas = [];
+  const factura = {
+    id: 'b1b2c3d4-0000-4000-8000-000000000005', prefijo: 'R43C', numeroFactura: '1', total: 10000, propina: 0, metodoPago: 'EFE', credito: false,
+    pagos: [{ formaPago: 'EFE', monto: 10000 }], cliente: null,
+    detalle: [{ productoCodigo: '1', productoNombre: 'Arepa', cantidad: 1, total: 10000, iva: 0, precioUnitario: 10000, producto: null }],
+  };
+  const base = {
+    formaPago: { findMany: async () => [{ id: 'EFE', formaPagoDian: '10-Efectivo' }] },
+    logIntegracion: { create: async ({ data }) => data },
+  };
+  const rm1c = { id: 4060, prefix: 'RM1C', document: 'Factura de Venta', current: 900 };
+  const r43c = { id: 5000, prefix: 'R43C', document: 'Factura de Venta', current: 1 };
+  const original = globalThis.fetch;
+  const rangoAnterior = process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+  process.env.FACTUS_NUMBERING_RANGE_FACTURA = '4060';
+  globalThis.fetch = async (url, opciones = {}) => {
+    const ruta = String(url).replace(/^https?:\/\/[^/]+/, '');
+    llamadas.push([opciones.method || 'GET', ruta, opciones.body && !ruta.includes('oauth') ? JSON.parse(opciones.body) : null]);
+    const cuerpo = ruta.includes('oauth') ? { access_token: 't', expires_in: 3600 }
+      : ruta.includes('filter[id]=4060') ? { data: [rm1c] }
+        : ruta.includes('filter[id]=5000') ? { data: [r43c] }
+          : ruta === '/v2/numbering-ranges' ? { data: [rm1c, r43c] }
+            : { data: { number: 'R43C1' } };
+    return new Response(JSON.stringify(cuerpo), { status: 200 });
+  };
+  try {
+    await tenantStorage.run(base, () => crearFacturaFactus(factura));
+  } finally {
+    globalThis.fetch = original;
+    if (rangoAnterior === undefined) delete process.env.FACTUS_NUMBERING_RANGE_FACTURA;
+    else process.env.FACTUS_NUMBERING_RANGE_FACTURA = rangoAnterior;
+  }
+  const patch = llamadas.filter(([metodo]) => metodo === 'PATCH');
+  assert.deepEqual(patch, [['PATCH', '/v2/numbering-ranges/5000/current', { current: 1 }]]);
+  assert.equal(llamadas.find(([, ruta]) => ruta === '/v2/bills/validate')[2].numbering_range_id, 5000);
 });
 
 test('si Factus no queda en el consecutivo del POS no envia la factura (no salta la numeracion)', async () => {

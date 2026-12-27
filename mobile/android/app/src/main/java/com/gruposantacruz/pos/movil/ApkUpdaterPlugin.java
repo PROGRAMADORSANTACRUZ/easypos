@@ -23,7 +23,7 @@ import java.security.MessageDigest;
 // y abre el instalador de Android (que además exige la misma firma que la app instalada).
 @CapacitorPlugin(name = "ApkUpdater")
 public class ApkUpdaterPlugin extends Plugin {
-    private static final String ORIGEN_PERMITIDO = BuildConfig.SERVIDOR;
+    private static final String ORIGEN_PERMITIDO = "https://pos.grupo-santacruz.com/";
 
     @PluginMethod
     public void getVersion(PluginCall call) {
