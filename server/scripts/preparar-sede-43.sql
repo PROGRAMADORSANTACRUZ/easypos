@@ -19,6 +19,8 @@ RESTART IDENTITY;
 
 -- Las impresoras de Malambo (direcciones de su red) no sirven en la 43.
 DELETE FROM "Impresoras";
+UPDATE "Categoria" SET "ImpresoraIp" = NULL;
+UPDATE "Usuarios" SET "EstacionCocinaId" = NULL;
 
 UPDATE "InventarioItem" SET "stock" = 0;
 UPDATE "InventarioItemsBodegas" SET "Stock" = 0;

@@ -73,11 +73,14 @@ test('en una orden mixta ningun producto de la .95 sale en la .93 ni al reves', 
   assert.deepEqual(repetida.grupos.map((g) => g.impresora.nombre), ['Bar']);
 });
 
-test('la prefactura va a la 192.168.0.93 desde cualquier tablet, salvo que el local marque otra', () => {
-  assert.equal(impresoraPrefacturas([]).ip, '192.168.0.93');
-  assert.equal(impresoraPrefacturas([]).papel, 80);
-  assert.equal(impresoraPrefacturas([cocina, bar]).ip, '192.168.0.93');
-  assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }]).ip, '192.168.0.95');
+test('en Malambo la prefactura va a la 192.168.0.93 salvo que marquen otra; otra sede nunca usa esa IP', () => {
+  const malambo = 'pos.grupo-santacruz.com';
+  assert.equal(impresoraPrefacturas([], malambo).ip, '192.168.0.93');
+  assert.equal(impresoraPrefacturas([], malambo).papel, 80);
+  assert.equal(impresoraPrefacturas([cocina, bar], malambo).ip, '192.168.0.93');
+  assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }], malambo).ip, '192.168.0.95');
+  assert.equal(impresoraPrefacturas([cocina, bar], 'pos43.grupo-santacruz.com'), null);
+  assert.equal(impresoraPrefacturas([cocina, { ...bar, tirillas: true }], 'pos43.grupo-santacruz.com').ip, '192.168.0.95');
 });
 
 test('el celular usa la impresora elegida, la del local, la configuracion anterior o el dialogo de Android', () => {

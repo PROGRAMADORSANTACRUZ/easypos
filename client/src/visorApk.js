@@ -33,7 +33,10 @@ async function imprimirConAndroid(html, marco) {
 async function planDeImpresion(html, { repartir, prefactura } = {}) {
   let impresoras = [];
   try { impresoras = (await obtenerImpresorasLocal()).impresoras || []; } catch { /* sin servidor: impresora fija o la del celular */ }
-  if (prefactura) return { trabajos: [{ impresora: impresoraPrefacturas(impresoras), html }], sinImpresora: [], repartido: false };
+  if (prefactura) {
+    const destino = impresoraPrefacturas(impresoras) || impresoraDelCelular(impresoras);
+    return { trabajos: destino ? [{ impresora: destino, html }] : [], sinImpresora: [], repartido: false };
+  }
   if (repartir && impresoras.length) return { ...(await repartir(impresoras)), repartido: true };
   const delCelular = impresoraDelCelular(impresoras);
   return { trabajos: delCelular ? [{ impresora: delCelular, html }] : [], sinImpresora: [], repartido: false };

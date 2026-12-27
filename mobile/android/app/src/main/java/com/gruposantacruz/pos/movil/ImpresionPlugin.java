@@ -26,7 +26,7 @@ import java.net.Socket;
 // impresora de red del local (TCP, puerto 9100), que el servidor en la nube no puede alcanzar.
 @CapacitorPlugin(name = "Impresion")
 public class ImpresionPlugin extends Plugin {
-    private static final String BASE = "https://pos.grupo-santacruz.com/";
+    private static final String BASE = BuildConfig.SERVIDOR;
     private static final int TIEMPO_ESPERA_MS = 5000;
     private static final int MAX_BYTES = 256 * 1024;
     // Unos 2,5 m de papel a 203 ppp: tope para no agotar la memoria con un documento enorme
