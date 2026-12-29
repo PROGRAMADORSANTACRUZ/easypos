@@ -193,13 +193,14 @@ export function mapearItemsFactus(detalle) {
   });
 }
 
-// Total que calcula Factus con los items enviados: por linea base (precio x cantidad) mas su impuesto, a centavos.
+// Total que calcula Factus con los items enviados: por linea, la base (precio x cantidad) y el impuesto de la base
+// SIN redondear se llevan a centavos por separado (toFixed: un 4166,665 binario baja a 4166,66, igual que Factus).
 export function totalItemsFactus(items) {
-  const centavos = (valor) => Math.round(valor * 100);
+  const centavos = (valor) => Math.round(Number(valor.toFixed(2)) * 100);
   return items.reduce((suma, item) => {
-    const base = centavos(Number(item.price) * Number(item.quantity));
+    const bruto = Number(item.price) * Number(item.quantity);
     const tarifa = item.taxes?.[0]?.is_excluded ? 0 : Number(item.taxes?.[0]?.rate) || 0;
-    return suma + base + Math.round(base * tarifa / 100);
+    return suma + centavos(bruto) + centavos(bruto * tarifa / 100);
   }, 0) / 100;
 }
 

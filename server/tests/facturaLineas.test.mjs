@@ -67,6 +67,19 @@ test('Factus calcula el mismo total que se cobro: la base sale del total y no de
   assert.deepEqual(ajustarPagosAlTotal([{ amount: '19800.00' }], 21000).map((p) => p.amount), ['19800.00']);
 });
 
+test('el total de Factus con cantidades partidas es el mismo que calcula Factus (casos reales)', async () => {
+  const { totalItemsFactus } = await import('../src/factus.js');
+  const lineas = (texto) => texto.split(' ').map((linea) => {
+    const [price, quantity, rate] = linea.split('x');
+    return { price, quantity, taxes: [{ rate, is_excluded: rate === '0' }] };
+  });
+  // RM1C-1705 (cuenta dividida): antes se enviaban pagos por 49.999,98
+  assert.equal(totalItemsFactus(lineas('16566.27x0.68x8 16730.30x1.01x8 5522.09x0.34x8 19787.50x0.34x8 8283.12x0.34x8 7362.80x0.34x8 4545.45x1x0')), 49999.99);
+  // El impuesto sale de la base sin redondear, y no del total de la linea
+  assert.equal(totalItemsFactus(lineas('153105.86x1.27x8 101273.15x0.64x8')), 280000.01);
+  assert.equal(totalItemsFactus(lineas('19907.41x0.50x8 19907.41x0.50x8')), 21500);
+});
+
 test('cuenta dividida: una linea con valor y cantidad 0 se reporta con la fraccion que le corresponde', () => {
   const items = mapearItemsFactus([
     { productoCodigo: 'G1', productoNombre: 'GRANIZADO', cantidad: 0, precioUnitario: 9000, total: 4500, iva: 333.33, producto: null },
