@@ -42,6 +42,7 @@ import Roles from './pages/Roles.jsx';
 import Auditoria from './pages/Auditoria.jsx';
 import Reportes from './pages/Reportes.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import PyG from './pages/PyG.jsx';
 import Clientes from './pages/Clientes.jsx';
 import Login from './pages/Login.jsx';
 import SolicitudesMesa00 from './pages/SolicitudesMesa00.jsx';
@@ -102,6 +103,9 @@ const puede = (user, codigo) => {
   const grupo = GRUPO_POR_MODULO[codigo.split('.')[0]];
   return !grupo || moduloHabilitado(user, grupo);
 };
+
+// El P&G tiene nomina y gastos: solo administradores.
+const puedeVerPyG = (user) => (user?.__dev === true || (user?.roles || []).includes('ADMIN')) && moduloHabilitado(user, 'reportes');
 
 // Primera ruta permitida, usada como destino tras login y como "/"
 const ORDEN_INICIO = [
@@ -533,6 +537,11 @@ export default function App() {
                 <span className="nav-toggle-label"><Icon name="dashboard" /> Dashboard</span>
               </NavLink>
             )}
+            {puedeVerPyG(user) && (
+              <NavLink to="/pyg" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} title="P&G">
+                <span className="nav-toggle-label"><Icon name="reportes" /> P&G</span>
+              </NavLink>
+            )}
             {NAV_GRUPOS.filter((g) => g.id !== 'admin').map(renderGrupo)}
 
             {puede(user, 'reportes.ver') && (
@@ -652,6 +661,7 @@ export default function App() {
               {user?.roles?.includes('ADMIN') && <Route path="/admin/mesa-00" element={<SolicitudesMesa00 />} />}
               {puede(user, 'reportes.ver') && <Route path="/reportes" element={<Reportes />} />}
               {puede(user, 'dashboard.ver') && <Route path="/dashboard" element={<Dashboard />} />}
+              {puedeVerPyG(user) && <Route path="/pyg" element={<PyG />} />}
               <Route path="*" element={<Navigate to={rutaInicio} replace />} />
             </Routes>
           </main>

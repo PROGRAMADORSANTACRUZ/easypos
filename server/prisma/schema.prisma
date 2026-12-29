@@ -1516,6 +1516,16 @@ model ObjetivoDashboard {
   @@map("ObjetivosDashboard")
 }
 
+// Valores del P&G que se digitan por mes (inventarios, compras fuera del POS y gastos).
+model PyGMensual {
+  mes           String   @id @db.VarChar(7) @map("Mes")
+  datos         Json     @map("Datos")
+  usuarioNombre String?  @db.VarChar(100) @map("Usuario")
+  updatedAt     DateTime @default(now()) @updatedAt @map("FechaActualizacion")
+
+  @@map("PyGMensual")
+}
+
 // Mesas marcadas para cada mesero. Varios meseros pueden tener la misma mesa:
 // la asignacion es informativa y no limita el acceso a las mesas.
 model UsuarioMesa {
