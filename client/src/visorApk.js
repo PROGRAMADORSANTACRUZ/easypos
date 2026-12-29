@@ -37,7 +37,8 @@ async function planDeImpresion(html, { repartir, prefactura } = {}) {
     const destino = impresoraPrefacturas(impresoras) || impresoraDelCelular(impresoras);
     return { trabajos: destino ? [{ impresora: destino, html }] : [], sinImpresora: [], repartido: false };
   }
-  if (repartir && impresoras.length) return { ...(await repartir(impresoras)), repartido: true };
+  // Solo se reparte si alguna impresora del local tiene categorias; si no, las comandas salen solas por categoria.
+  if (repartir && impresoras.some((impresora) => impresora.categoriaIds?.length)) return { ...(await repartir(impresoras)), repartido: true };
   const delCelular = impresoraDelCelular(impresoras);
   return { trabajos: delCelular ? [{ impresora: delCelular, html }] : [], sinImpresora: [], repartido: false };
 }
