@@ -653,6 +653,21 @@ function ClientePicker({ clientes, value, onChange, onCreated }) {
   );
 }
 
+// Cliente con credito: se cobra a credito (por defecto) o, si paga hoy, de contado con las formas de pago.
+function SelectorCondicion({ contado, dias, onChange }) {
+  return (
+    <div className="field" style={{ marginTop: 12 }}>
+      <label>Condición de pago</label>
+      <div className="split-segmented">
+        <button type="button" className={contado ? '' : 'is-active'} aria-pressed={!contado} onClick={() => onChange(false)}>
+          Crédito{dias ? ` · ${dias} días` : ''}
+        </button>
+        <button type="button" className={contado ? 'is-active' : ''} aria-pressed={contado} onClick={() => onChange(true)}>Contado</button>
+      </div>
+    </div>
+  );
+}
+
 function SelectorSucursal({ cliente, value, onChange }) {
   const sucursales = (cliente?.sucursales || []).filter((sucursal) => sucursal.activo);
   if (!sucursales.length) return null;
@@ -753,6 +768,9 @@ export default function Facturas({ electronica = true }) {
   const [propinaDirecta, setPropinaDirecta] = useState(''); // propina en venta directa ('' = sugerir 10%)
   const [sinPropinaDirecta, setSinPropinaDirecta] = useState(true); // la venta directa sale sin propina salvo que la marquen
   const [facturandoDirecta, setFacturandoDirecta] = useState(false);
+  // Cliente a credito que hoy paga de contado: se guarda el id del cliente (venta directa y por pedido).
+  const [contadoDirecta, setContadoDirecta] = useState('');
+  const [contadoPedidos, setContadoPedidos] = useState({});
   const [congeladas, setCongeladas] = useState([]);
   const [apertura, setApertura] = useState(null); // caja abierta actual (null = cerrada)
   const [tipoFactura, setTipoFactura] = useState(null);
@@ -1120,6 +1138,9 @@ export default function Facturas({ electronica = true }) {
     correoAutomatico(factura);
   };
 
+  // Un cliente a credito se cobra a credito, salvo que hoy pague de contado.
+  const cobraCredito = (pedidoId, cliId) => clienteDe(cliId)?.condicionPago === 'CREDITO' && contadoPedidos[pedidoId] !== String(cliId);
+
   const facturar = async (pedido) => {
     if (!centroFacturacion) return notify('No tienes un centro de operaciones asignado para facturar. Contacta al administrador.', 'err');
     if (!tipoFactura) return notify(`Configura el tipo de documento ${claseDocumento}.`, 'err');
@@ -1129,7 +1150,7 @@ export default function Facturas({ electronica = true }) {
     const cli = clienteDe(cliId);
 
     // Cliente a crédito: se cobra a crédito, sin exigir efectivo; valida el cupo máximo.
-    if (cli?.condicionPago === 'CREDITO') {
+    if (cobraCredito(pedido.id, cliId)) {
       if (cli.creditoCupo != null && total > cli.creditoCupo) {
         return notify(`El total (${money(total)}) supera el cupo de crédito de ${cli.nombre} (${money(cli.creditoCupo)})`, 'err');
       }
@@ -1204,8 +1225,7 @@ export default function Facturas({ electronica = true }) {
     if (!tipoFactura) return notify(`Configura el tipo de documento ${claseDocumento}.`, 'err');
     if (!apertura) return notify('Abre la caja antes de facturar', 'err');
     const clienteId = (clientesSel[pedido.id] ?? idDefault) || null;
-    const clienteSeleccionado = clienteDe(clienteId);
-    if (clienteSeleccionado?.condicionPago === 'CREDITO') return notify('La división de cuenta no está disponible para ventas a crédito.', 'err');
+    if (cobraCredito(pedido.id, clienteId)) return notify('La división de cuenta no está disponible para ventas a crédito.', 'err');
     const nPartes = Number(cantidadPartes);
     if (!Number.isInteger(nPartes) || nPartes < 2 || nPartes > 12) return notify('Divide la cuenta entre 2 y 12 personas.', 'err');
 
@@ -1302,6 +1322,7 @@ export default function Facturas({ electronica = true }) {
     setPagosDirecta({ recibe: '', pagos: [] });
     setPropinaDirecta('');
     setSinPropinaDirecta(true);
+    setContadoDirecta('');
     setFiltroCat('');
     setBusquedaProd('');
     setDirectaAbierta(true);
@@ -1450,7 +1471,8 @@ export default function Facturas({ electronica = true }) {
 
   // Condición del cliente seleccionado en la venta directa (crédito/contado según Clientes)
   const cliDirecta = clienteDe(cliente);
-  const creditoDirecta = cliDirecta?.condicionPago === 'CREDITO';
+  const clienteCreditoDirecta = cliDirecta?.condicionPago === 'CREDITO';
+  const creditoDirecta = clienteCreditoDirecta && contadoDirecta !== String(cliente);
   const cupoExcedidoDirecta = creditoDirecta && cliDirecta.creditoCupo != null && totalProductosDirecta > cliDirecta.creditoCupo;
 
   // --- Ventas congeladas (se guardan sin facturar para atender a otro cliente) ---
@@ -1463,7 +1485,7 @@ export default function Facturas({ electronica = true }) {
         pago: pagosDirecta.pagos[0]?.formaPago || 'EFECTIVO',
         items: carrito,
         // Todos los pagos cargados (cualquier medio y valor), lo recibido, la propina y la sucursal del cliente.
-        datos: { pagos: pagosDirecta, propina: propinaDirecta, sinPropina: sinPropinaDirecta, sucursal: sucursalDirecta || '' },
+        datos: { pagos: pagosDirecta, propina: propinaDirecta, sinPropina: sinPropinaDirecta, sucursal: sucursalDirecta || '', contado: contadoDirecta === String(cliente) },
       });
       setCongeladas((actuales) => [nueva, ...actuales]);
       setDirectaAbierta(false);
@@ -1484,6 +1506,7 @@ export default function Facturas({ electronica = true }) {
       setPropinaDirecta(datos.propina ?? '');
       setSinPropinaDirecta(datos.sinPropina ?? true);
       setSucursalDirecta(datos.sucursal || '');
+      setContadoDirecta(datos.contado ? String(c.cliente || idDefault) : '');
       setCongeladas((actuales) => actuales.filter((x) => x.id !== c.id));
       setDirectaAbierta(true);
     } catch (e) {
@@ -1514,7 +1537,7 @@ export default function Facturas({ electronica = true }) {
     const cli = clienteDe(cliente);
 
     // Cliente a crédito: se factura a crédito, sin exigir efectivo; valida el cupo máximo.
-    if (cli?.condicionPago === 'CREDITO') {
+    if (creditoDirecta) {
       if (cli.creditoCupo != null && totalProductosDirecta > cli.creditoCupo) {
         return notify(`El total (${money(totalProductosDirecta)}) supera el cupo de crédito de ${cli.nombre} (${money(cli.creditoCupo)})`, 'err');
       }
@@ -1799,8 +1822,10 @@ export default function Facturas({ electronica = true }) {
         const p = cobrando;
         const esDomi = p.tipo === 'DOMICILIO';
         const { subtotal, impuesto, total: totalP } = totalesPedido(p);
-        const cliCred = clienteDe(clientesSel[p.id] ?? idDefault);
-        const credito = cliCred?.condicionPago === 'CREDITO';
+        const cliCredId = (clientesSel[p.id] ?? idDefault) || null;
+        const cliCred = clienteDe(cliCredId);
+        const clienteCredito = cliCred?.condicionPago === 'CREDITO';
+        const credito = cobraCredito(p.id, cliCredId);
         const cupoExcedido = credito && cliCred.creditoCupo != null && totalP > cliCred.creditoCupo;
         const cobrarPropina = propinaOn[p.id] !== false;
         const propP = !cobrarPropina
@@ -1917,6 +1942,16 @@ export default function Facturas({ electronica = true }) {
                     value={sucursalIdPara(clientesSel[p.id] ?? idDefault, sucursalesSel[p.id]) || ''}
                     onChange={(id) => setSucursalesSel({ ...sucursalesSel, [p.id]: id })}
                   />
+                  {clienteCredito && (
+                    <SelectorCondicion
+                      contado={!credito}
+                      dias={cliCred.creditoDias}
+                      onChange={(contado) => {
+                        setContadoPedidos((actual) => ({ ...actual, [p.id]: contado ? String(cliCredId) : '' }));
+                        if (!contado) setDividirCuenta(false);
+                      }}
+                    />
+                  )}
                   {!credito && (
                     <button
                       type="button"
@@ -1926,7 +1961,7 @@ export default function Facturas({ electronica = true }) {
                       <Icon name="shuffle" size={16} /> {dividirCuenta ? 'Volver a cobro normal' : 'Dividir cuenta'}
                     </button>
                   )}
-                  {dividirCuenta ? (
+                  {dividirCuenta && !credito ? (
                     <>
                       <div className="field">
                         <label>Forma de división</label>
@@ -2055,9 +2090,6 @@ export default function Facturas({ electronica = true }) {
                   ) : credito ? (
                     <>
                       <div className="field">
-                        <span className="badge blue">
-                          A CRÉDITO{cliCred.creditoDias ? ` · ${cliCred.creditoDias} días` : ''}
-                        </span>
                         {cliCred.creditoCupo != null && (
                           <div className="mini" style={{ marginTop: 6 }}>Cupo máximo: {money(cliCred.creditoCupo)}</div>
                         )}
@@ -2622,11 +2654,15 @@ export default function Facturas({ electronica = true }) {
                 {impuestoDirecta > 0 && <div className="total-line"><span>IVA</span><span>{money(impuestoDirecta)}</span></div>}
                 <div className="total-line"><span>Total productos</span><span>{money(totalProductosDirecta)}</span></div>
 
+                {clienteCreditoDirecta && (
+                  <SelectorCondicion
+                    contado={!creditoDirecta}
+                    dias={cliDirecta.creditoDias}
+                    onChange={(contado) => setContadoDirecta(contado ? String(cliente) : '')}
+                  />
+                )}
                 {creditoDirecta ? (
-                  <div className="field" style={{ marginTop: 12 }}>
-                    <span className="badge blue">
-                      A CRÉDITO{cliDirecta.creditoDias ? ` · ${cliDirecta.creditoDias} días` : ''}
-                    </span>
+                  <div className="field">
                     {cliDirecta.creditoCupo != null && (
                       <div className="mini" style={{ marginTop: 6 }}>Cupo máximo: {money(cliDirecta.creditoCupo)}</div>
                     )}
